@@ -393,8 +393,17 @@
     setTimeout(() => { delete b.dataset.armed; b.textContent = 'Скинути історію'; }, 4000);
   });
 
+  // ---------- install button (Android Chrome) ----------
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; installEvt = null; });
+  $('#installBtn').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('#installBtn').hidden = true;
+  });
+
   // ---------- boot ----------
   renderHome(); sky(0.15);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.PhysF.buildPlan = buildPlan; // for testing
 })();

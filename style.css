@@ -166,3 +166,6 @@ h3 { margin: 22px 0 10px; color: var(--soft); font-size: 15px; text-transform: u
 @keyframes blink { 50% { opacity: .2; } }
 .flutter { animation: flut .5s ease-in-out infinite alternate; transform-origin: -12px -7px; }
 @keyframes flut { to { transform: rotate(8deg); } }
+
+.link-btn.install { color: var(--gold); border: 2px solid var(--gold); margin-top: 14px; }
+.link-btn[hidden] { display: none; }

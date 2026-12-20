@@ -1,8 +1,12 @@
 // PhysF service worker: cache everything for offline use.
-const CACHE = 'physf-v1';
+const CACHE = 'physf-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
+  'icon.svg', 'icon-192.png', 'icon-512.png'];
+// one missing file must not break install
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))));
+  self.skipWaiting();
+});
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
