@@ -1,6 +1,6 @@
 // PhysF — app logic: screens, plan builder, workout runner, voice, sounds, history.
 (function () {
-  const { EXERCISES, LEVELS, Figure, SKINS } = window.PhysF;
+  const { EXERCISES, LEVELS, Figure, SKINS, headIcon } = window.PhysF;
   const byId = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -83,7 +83,7 @@
 
   // ---------- figures ----------
   const figHome = new Figure($('#figHome'));
-  const figWork = new Figure($('#figWork'));
+  const figWork = new Figure($('#figWork'), 25);
   figHome.setSkin(S.skin); figWork.setSkin(S.skin);
   const homeDemo = ['march', 'armCircles', 'squat', 'kneeElbow', 'stepJack'];
   let demoI = 0;
@@ -143,7 +143,7 @@
     $('#lvIcon').innerHTML = ICONS[L.icon];
     $('#lvNum').textContent = 'Рівень ' + L.n + ' · ' + minutes + ' хв';
     $('#lvName').textContent = L.name;
-    $('#lvFeel').textContent = L.feel + (L.rest ? ` · ${L.work} с роботи / ${L.rest} с відпочинку` : ' · без пауз');
+    $('#lvFeel').textContent = L.feel + (L.rest ? ` · ${L.work} с роботи / ${L.rest} с відпочинку` : ` · ${PREP} с на підготовку перед кожною вправою`);
     $('#lvDown').disabled = level <= 1; $('#lvUp').disabled = level >= minutes / 5;
     plan = buildPlan(level, minutes);
     const ul = $('#planList'); ul.innerHTML = '';
@@ -162,30 +162,40 @@
   // ---------- plan builder ----------
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ok = (e, lv) => e.min <= lv && lv <= e.max && !(S.noSupine && e.supine);
+  const PREP = 5; // seconds to look at the next exercise and get into position when there is no longer rest
+  const pickZone = (list, zone) => shuffle(list.filter(e => e.zone === zone));
   function buildPlan(lv, mins) {
     const L = LEVELS[lv - 1], total = mins * 60, steps = [];
-    const warmPool = shuffle(EXERCISES.filter(e => e.kind === 'warm' && ok(e, lv)));
-    const coolPool = shuffle(EXERCISES.filter(e => e.kind === 'cool'));
+    const warmAll = EXERCISES.filter(e => e.kind === 'warm' && ok(e, lv));
+    // every session has at least one neck exercise, one for arms in the warm-up and one arm stretch at the end
+    const coolAll = EXERCISES.filter(e => e.kind === 'cool' && ok(e, lv)), coolArm = pickZone(coolAll, 'arms');
+    const coolPool = [coolArm[0], ...shuffle(coolAll.filter(e => e !== coolArm[0]))];
     const push = (ex, dur, phase) => steps.push({ type: 'work', ex, dur, phase });
+    // a 30-second slot: a few seconds to get ready, the rest is the exercise
+    const slot = (ex, phase) => { steps.push({ type: 'prep', dur: PREP, phase }); push(ex, 30 - PREP, phase); };
     if (lv === 1) {
-      // 10 × 30 s mobility + gentle core, no pauses; extra time goes to stretching
-      const pool = shuffle(EXERCISES.filter(e => (e.kind === 'warm' || e.id === 'vacuum') && ok(e, 1)));
-      const n = 8; for (let i = 0; i < n; i++) push(pool[i % pool.length], 30, i < 6 ? 'warm' : 'main');
+      // 30 s slots: neck, arms, mobility and gentle core; extra time goes to stretching
+      const easy = EXERCISES.filter(e => (e.kind === 'warm' || e.id === 'vacuum' || e.zone === 'arms' && e.kind === 'body') && ok(e, 1));
+      const rest = shuffle(easy.filter(e => !e.zone)), neck = pickZone(easy, 'neck'), arm = pickZone(easy, 'arms');
+      const pool = [neck[0], arm[0], rest[0], rest[1], neck[1], arm[1], rest[2], rest[3]];
+      const n = pool.length; pool.forEach((e, i) => slot(e, i < 6 ? 'warm' : 'main'));
       let left = total - n * 30, i = 0;
-      while (left >= 30) { push(coolPool[i % coolPool.length], 30, 'cool'); left -= 30; i++; }
+      while (left >= 30) { slot(coolPool[i % coolPool.length], 'cool'); left -= 30; i++; }
       return steps;
     }
     // warm-up 4 × 30 s
-    for (let i = 0; i < 4; i++) push(warmPool[i % warmPool.length], 30, 'warm');
+    const other = shuffle(warmAll.filter(e => !e.zone));
+    for (const e of [pickZone(warmAll, 'neck')[0], pickZone(warmAll, 'arms')[0], other[0], other[1]]) slot(e, 'warm');
     // main block sized by the level's nominal minutes
     const mainSec = L.minutes * 60 - 120 - 60;
     const cycle = L.work + L.rest;
     const n = Math.max(3, Math.round((mainSec + L.rest) / cycle));
     const k = Math.min(n, lv <= 2 ? 5 : lv === 3 ? 6 : 7);
     const core = shuffle(EXERCISES.filter(e => e.kind === 'core' && ok(e, lv)));
-    const body = shuffle(EXERCISES.filter(e => e.kind === 'body' && ok(e, lv)));
+    const bodyAll = EXERCISES.filter(e => e.kind === 'body' && ok(e, lv)), armFirst = pickZone(bodyAll, 'arms')[0];
+    const body = [armFirst, ...shuffle(bodyAll.filter(e => e !== armFirst))]; // arms are always in the main block
     // easier/harder variants of one movement count as one family: never both in a session
-    const FAMILY = { climberSlow: 'climber', kneePushup: 'pushup' };
+    const FAMILY = { climberSlow: 'climber', kneePushup: 'pushup', wallPushup: 'pushup' };
     const fam = (e) => FAMILY[e.id] || e.id;
     const dedupe = (arr) => { const seen = new Set(); return arr.filter(e => !seen.has(fam(e)) && seen.add(fam(e))); };
     core.splice(0, core.length, ...dedupe(core)); body.splice(0, body.length, ...dedupe(body));
@@ -197,13 +207,14 @@
       picks.push(src.shift());
     }
     // alternate floor and standing exercises so you don't get up and down every time? keep order, but never two identical in a row
+    steps.push({ type: 'prep', dur: PREP, phase: 'main' });
     for (let i = 0; i < n; i++) {
       push(picks[i % picks.length], L.work, 'main');
       if (i < n - 1 && L.rest) steps.push({ type: 'rest', dur: L.rest, phase: 'main' });
     }
     // cool-down: 2 × 30 s + all extra minutes for stretching
     let coolSec = 60 + (mins - L.minutes) * 60, i = 0;
-    while (coolSec >= 30) { push(coolPool[i % coolPool.length], 30, 'cool'); coolSec -= 30; i++; }
+    while (coolSec >= 30) { slot(coolPool[i % coolPool.length], 'cool'); coolSec -= 30; i++; }
     return steps;
   }
 
@@ -220,13 +231,12 @@
     tap(); if (actx && actx.state === 'suspended') actx.resume();
     idx = 0; paused = false; startedAt = Date.now(); workSec = 0;
     lockScreen(); go('workout'); renderQuick();
-    // 3-second get-ready
-    plan.unshift({ type: 'ready', dur: 3, phase: plan[0].phase });
+    // the first get-ready is longer: put the phone down and look at the first exercise
+    plan[0] = { type: 'ready', dur: 10, phase: plan[0].phase };
     startStep();
     clearInterval(timerId); timerId = setInterval(tick, 1000);
   });
 
-  function stepEx(st) { return st.type === 'work' ? st.ex : null; }
   function nextWork(from) { for (let i = from; i < plan.length; i++) if (plan[i].type === 'work') return plan[i]; return null; }
 
   function startStep() {
@@ -239,19 +249,22 @@
       const ex = st.ex;
       $('#wkName').textContent = ex.name; $('#wkCue').textContent = ex.cue;
       figWork.play(ex);
-      $('#wkBadge').style.display = '';
-      say(ex.name + '. ' + ex.cue + (ex.side ? ' На половині зміни сторону.' : ''));
+      // after a long rest the technique was already read out; after a short one it is read now
+      const before = plan[idx - 1];
+      say(before && before.dur >= 10 ? 'Почали!' : ex.cue + (ex.side ? ' На половині зміни сторону.' : ''));
       chime(); vibe(200);
     } else {
       const nx = nextWork(idx + 1);
-      $('#wkName').textContent = st.type === 'ready' ? 'Приготуйся' : 'Відпочинок';
-      $('#wkCue').textContent = st.type === 'ready' ? 'Стань на рушник, вдих-видих.' : 'Дихай глибоко, попий води, якщо треба.';
-      figWork.play(null); $('#wkBadge').style.display = 'none';
-      if (nx) say((st.type === 'ready' ? 'Почнемо. Перша вправа — ' : 'Відпочинок. Далі — ') + nx.ex.name);
+      // rest and get-ready already show the next exercise moving
+      $('#wkPhase').textContent = { ready: 'Перша вправа, приготуйся', prep: 'Приготуйся, далі', rest: 'Відпочинок, далі' }[st.type];
+      $('#wkName').textContent = nx.ex.name; $('#wkCue').textContent = nx.ex.cue;
+      figWork.play(nx.ex);
+      say({ ready: 'Почнемо. Перша вправа: ', prep: 'Далі: ', rest: 'Відпочинок. Далі: ' }[st.type] + nx.ex.name + '.' + (st.dur >= 10 ? ' ' + nx.ex.cue : '') + (st.dur >= 10 && nx.ex.side ? ' На половині зміни сторону.' : ''));
     }
     const nx = nextWork(idx + 1);
     $('#wkNext').innerHTML = '';
-    if (nx) { const b = document.createElement('b'); b.textContent = nx.ex.name; $('#wkNext').append('Далі: ', b); }
+    if (st.type !== 'work') $('#wkNext').textContent = '';
+    else if (nx) { const b = document.createElement('b'); b.textContent = nx.ex.name; $('#wkNext').append('Далі: ', b); }
     else $('#wkNext').textContent = 'Остання вправа!';
     paint();
   }
@@ -272,26 +285,26 @@
     left--;
     const st = plan[idx];
     if (st.type === 'work') workSec++;
-    if (st.type === 'work' && st.ex.side && left === Math.floor(st.dur / 2)) { say('Зміни сторону'); beep(520, 0.15); vibe(100); }
+    if (st.type === 'work' && st.ex.side && left === Math.floor(st.dur / 2)) { figWork.setMirror(true); say('Зміни сторону'); beep(520, 0.15); vibe(100); }
     if (left > 0 && left <= 3) { beep(880, 0.12); $('#ringFg').classList.add('pulse'); if (left === 3 && st.type === 'work' && st.dur >= 20 && !S.sound) vibe(60); }
     if (left <= 0) { idx++; if (idx >= plan.length) return finish(); startStep(); return; }
     paint();
   }
 
   $('#pauseBtn').addEventListener('click', () => {
-    paused = !paused; $('#pauseBtn').textContent = paused ? 'Далі' : 'Пауза';
-    if (paused) { figWork.play(null); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
-    else if (plan[idx].type === 'work') figWork.play(plan[idx].ex);
+    paused = !paused; $('#pauseBtn').textContent = paused ? 'Продовжити' : 'Пауза';
+    // the character keeps moving on pause, so the movement can be studied
+    if (paused && 'speechSynthesis' in window) speechSynthesis.cancel();
   });
   $('#skipBtn').addEventListener('click', () => { tap(); idx++; if (idx >= plan.length) return finish(); paused = false; $('#pauseBtn').textContent = 'Пауза'; startStep(); });
   $('#hurtBtn').addEventListener('click', () => {
-    const st = plan[idx]; if (st.type !== 'work') return;
-    const soft = (st.ex.alt && byId[st.ex.alt]) || byId.vacuum;
-    const replacement = soft.id === st.ex.id ? byId.breathUp : soft;
+    const st = nextWork(idx); if (!st) return; // during a rest this swaps the exercise that comes next
+    const soft = (st.ex.alt && byId[st.ex.alt]) || (st.ex.kind === 'core' || st.ex.kind === 'body' ? byId.vacuum : byId.breathUp);
+    const replacement = soft.id !== st.ex.id ? soft : soft === byId.breathUp ? byId.vacuum : byId.breathUp;
     // swap this and all later repeats of the same exercise
     for (let i = idx; i < plan.length; i++) if (plan[i].type === 'work' && plan[i].ex.id === st.ex.id) plan[i] = Object.assign({}, plan[i], { ex: replacement });
     say('Замінюю на легшу вправу');
-    left = plan[idx].dur; startStep();
+    paused = false; $('#pauseBtn').textContent = 'Пауза'; startStep();
   });
   $('#quitBtn').addEventListener('click', () => {
     if (workSec >= 60) { finish(); return; }
@@ -302,6 +315,10 @@
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
+
+  // what to do right now ("up", "hold", "breathe in"), in sync with the character
+  figWork.onCaption = (c) => { const b = $('#wkBadge'); b.textContent = c; b.hidden = !c; };
+  $('#turnBtn').addEventListener('click', () => { tap(); figWork.turn(); });
 
   // quick toggles in the workout header
   const VOICE_ON = '🗣', SOUND_ON = '♪';
@@ -372,7 +389,7 @@
     const box = $('#skins'); box.innerHTML = '';
     for (const id in SKINS) {
       const b = document.createElement('button'); b.className = 'skin' + (S.skin === id ? ' sel' : '');
-      b.innerHTML = `<svg viewBox="-20 -24 40 40">${SKINS[id].head()}</svg>`;
+      b.innerHTML = `<svg viewBox="-20 -24 40 40">${headIcon(id)}</svg>`;
       const t = document.createElement('div'); t.textContent = SKINS[id].name; b.appendChild(t);
       b.addEventListener('click', () => { tap(); S.skin = id; save(); figHome.setSkin(id); figWork.setSkin(id); renderSettings(); });
       box.appendChild(b);
