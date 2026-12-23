@@ -26,6 +26,11 @@
         <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.5.1-1-.1-1 2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11l-.1 1 .1 1-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.6Z"/></svg>
       </button>
     </header>
+    <div class="news" id="news" hidden>
+      <b id="newsTitle"></b>
+      <ul id="newsList"></ul>
+      <button id="newsBtn"></button>
+    </div>
     <div class="greet" id="greet">Доброго ранку!</div>
     <div class="stage small"><svg id="figHome" class="fig"></svg></div>
     <div class="streak">
@@ -148,7 +153,8 @@
     <label class="row"><span>Без вправ лежачи на спині</span><input type="checkbox" id="sNoSupine"><i></i></label>
     <button class="link-btn" id="testVoice">Перевірити голос</button>
     <button class="link-btn danger" id="resetBtn">Скинути історію</button>
-    <p class="ver">PhysF v1.2 · усі вправи безпечні для куприка · працює офлайн</p>
+    <button class="link-btn" id="checkUpd">Перевірити оновлення</button>
+    <p class="ver"><span id="ver">PhysF</span> · усі вправи безпечні для куприка · працює офлайн</p>
   </section>
 </main>
 

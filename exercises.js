@@ -55,7 +55,7 @@
   // small builders
   const alt = (p, d, h, c) => { const q = P(); return [{ p: q, d, h: 0.1, c: c[0] }, { p, d, h, c: c[1] }, { p: q, d, h: 0.1, c: c[0] }, { p: M(p), d, h, c: c[2] || c[1] }]; };
 
-  // kind: warm | core | body | cool.   zone: neck | arms (every session gets both).   min/max: allowed levels.
+  // kind: warm | core | body | cool | breath.   zone: neck | arms (every session gets both).   min/max: allowed levels.
   // side: true = one side at a time (the character switches halfway).  supine: lying on the back.
   const LIST = () => [
     // ---------- neck ----------
@@ -123,7 +123,7 @@
     { id: 'toeRaise', name: 'Підйоми на носки', kind: 'warm', min: 1, max: 3, view: SIDEV, track: ['f1'],
       cue: 'Повільно на носки і плавно вниз. Без поспіху, тримай рівновагу.',
       frames: [{ p: P(HIPS), d: 1.1, h: 0.3, c: 'Плавно вниз' }, { p: P(HIPS, { hip: [3, 80, 0] }, legs(0, 4, 0, 4), toes(34, 8)), d: 0.9, h: 0.9, c: 'На носки' }] },
-    { id: 'breathUp', name: 'Дихання з руками вгору', kind: 'warm', min: 1, max: 5, view: FRONT, track: ['g1', 'g2'],
+    { id: 'breathUp', name: 'Дихання з руками вгору', kind: 'warm', breath: true, min: 1, max: 5, view: FRONT, track: ['g1', 'g2'],
       cue: 'Вдих — руки через сторони вгору. Видих — повільно вниз. Глибоко, животом.',
       frames: [{ p: P(arms(0, 8, 0, 8)), d: 3, h: 0.4, c: 'Видих' }, { p: P(arms(0, 168, 0, 176)), d: 2.6, h: 0.5, c: 'Вдих' }] },
     { id: 'goodMorning', name: 'Нахили з рівною спиною', kind: 'warm', min: 1, max: 5, view: SIDEV, track: ['sc'],
@@ -179,6 +179,23 @@
       frames: (() => { const x = P(SUPINE, { a1: ang(262, 0, 262, 0), l2: ang(101, 2, 96, 2) });
         return [{ p: SUPINE, d: 1, h: 0.2, c: 'Повернись' }, { p: x, d: 1.2, h: 0.5, c: 'Рука й нога вниз' }, { p: SUPINE, d: 1, h: 0.2, c: 'Повернись' }, { p: M(x), d: 1.2, h: 0.5, c: 'Інша пара' }]; })() },
 
+    { id: 'sideCrunch', name: 'Коліно до ліктя збоку', kind: 'core', min: 2, max: 5, view: { y: 8, e: 8 }, track: ['k1', 'k2'],
+      cue: 'Руки за головою. Підніми коліно вбік і нахились до нього ліктем. По черзі, без поспіху.',
+      frames: (() => { const s = P(NAPE), x = P(NAPE, { hip: [0, 70, 5], r: -27, l1: ang(118, 56, 0, 12), foot1: [70, 40], head: [0, 0, 6] });
+        return [{ p: s, d: 0.7, h: 0.15, c: 'Випрямся' }, { p: x, d: 0.75, h: 0.3, c: 'Коліно до ліктя' }, { p: s, d: 0.7, h: 0.15, c: 'Випрямся' }, { p: M(x), d: 0.75, h: 0.3, c: 'Інший бік' }]; })() },
+    { id: 'plankPike', name: 'Планка і гірка', kind: 'core', min: 3, max: 5, view: { y: 70, e: 14 }, mat: MAT, alt: 'bear', track: ['hip'],
+      cue: 'З високої планки штовхни таз угору й назад, а потім плавно повернись. Коліна можна трохи зігнути.',
+      frames: (() => { const b = P(HIGH, { l1: at(-62, 12, -8, 1, 0.3, 0), l2: at(-62, 12, 8, 1, 0.3, 0) });
+        return [{ p: b, d: 1.2, h: 0.5, c: 'Планка' }, { p: P(b, { hip: [-25, 66.5, 0], t: 133, head: [8, 0, 0] }), d: 1.2, h: 0.9, c: 'Таз угору' }]; })() },
+    { id: 'swimmer', name: 'Плавець', kind: 'core', min: 2, max: 5, view: { y: 66, e: 17 }, mat: { x0: -80, x1: 96 }, track: ['g1', 'f2'],
+      cue: 'Лежачи на животі, по черзі піднімай протилежні руку й ногу. Шия рівна, дивись у підлогу.',
+      frames: (() => { const b = P(PRONE, { head: [-8, 0, 0] }), x = P(b, { t: 84, a1: ang(116, 8, 116, 4), l2: ang(-112, 4, -112, 4) });
+        return [{ p: b, d: 0.7, h: 0.15, c: 'Опусти' }, { p: x, d: 0.7, h: 0.5, c: 'Рука й нога вгору' }, { p: b, d: 0.7, h: 0.15, c: 'Опусти' }, { p: M(x), d: 0.7, h: 0.5, c: 'Інша пара' }]; })() },
+    { id: 'plankStep', name: 'Планка з кроками вбік', kind: 'core', min: 4, max: 5, view: { y: 15, e: 40 }, mat: MAT, hl: 'belly', alt: 'plank', track: ['f1', 'f2'],
+      cue: 'Планка на передпліччях. По черзі відставляй ногу вбік і повертай. Таз не розгойдуй.',
+      frames: (() => { const x = P(FORE, { l1: ang(-81, 24, -81, 24) });
+        return [{ p: FORE, d: 0.5, h: 0.2, c: 'Разом' }, { p: x, d: 0.5, h: 0.25, c: 'Нога вбік' }, { p: FORE, d: 0.5, h: 0.2, c: 'Разом' }, { p: M(x), d: 0.5, h: 0.25, c: 'Інша нога' }]; })() },
+
     // ---------- body: legs / upper / cardio (no jumps) ----------
     { id: 'squat', name: 'Присідання до паралелі', kind: 'body', min: 2, max: 5, view: { y: 56, e: 9 }, track: ['hip'],
       cue: 'Таз назад, коліна над носками. Опускайся до паралелі, не нижче.',
@@ -208,6 +225,22 @@
         return [{ p: P({ hip: [0, 9, 0], t: -90 }, ft, arms(88, 16, 88, 6)), d: 1.1, h: 0.2, c: 'Плавно вниз' },
           { p: P({ hip: [-8, 34, 0], t: -125, head: [36, 0, 0] }, ft, arms(86, 16, 88, 6)), d: 1.1, h: 0.8, c: 'Таз угору' }]; })() },
 
+    { id: 'sideLeg', name: 'Нога вбік стоячи', kind: 'body', min: 2, max: 5, side: true, view: { y: 10, e: 8 }, track: ['f1'],
+      cue: 'Руки на поясі. Піднімай пряму ногу вбік і повільно опускай. Корпус рівний, можна триматися за стіну.',
+      frames: (() => { const st = P(HIPS, { hip: [0, 70, 4], l2: at(0, 5, 9, 1, 0, 0.2) });
+        return [{ p: P(st, { l1: ang(0, 6, 0, 6) }), d: 1, h: 0.2, c: 'Повільно вниз' }, { p: P(st, { r: 5, l1: ang(0, 44, 0, 44), foot1: [90, 25] }), d: 0.9, h: 0.6, c: 'Нога вбік' }]; })() },
+    { id: 'donkeyKick', name: 'П\u2019ята до стелі', kind: 'body', min: 2, max: 5, side: true, view: { y: 72, e: 14 }, mat: MAT, track: ['f1'],
+      cue: 'На колінах і долонях. Зігнуту ногу піднімай п\u2019ятою до стелі, стискай сідницю. Поперек не прогинай.',
+      frames: [{ p: FOURS, d: 0.9, h: 0.2, c: 'Опусти коліно' }, { p: P(FOURS, { l1: ang(-84, 0, -176, 0) }), d: 0.9, h: 0.6, c: 'П\u2019ята до стелі' }] },
+    { id: 'sideLunge', name: 'Випад убік', kind: 'body', min: 3, max: 5, view: { y: 20, e: 9 }, alt: 'sideLeg', track: ['f1', 'f2'],
+      cue: 'Широкий крок убік, таз назад, друга нога пряма. Неглибоко. Повернись і зміни бік.',
+      frames: (() => { const s = P(CHEST, feet(0, 5, 9)), x = P(CHEST, feet(0, 5, 9), { hip: [-15, 50, -36], t: 34, head: [-20, 0, 0], l1: at(0, 5, -48, 1, 0, -0.35) });
+        return [{ p: s, d: 0.9, h: 0.2, c: 'Повернись' }, { p: x, d: 1, h: 0.4, c: 'Крок убік, таз назад' }, { p: s, d: 0.9, h: 0.2, c: 'Повернись' }, { p: M(x), d: 1, h: 0.4, c: 'Інший бік' }]; })() },
+    { id: 'reverseFly', name: 'Крила в нахилі', kind: 'body', zone: 'arms', min: 2, max: 5, view: { y: 34, e: 9 }, alt: 'sideRaise', track: ['g1', 'g2'],
+      cue: 'Нахились з рівною спиною. Розводь прямі руки в сторони і зводь лопатки. Шию не напружуй.',
+      frames: (() => { const b = P(feet(0, 5, 11), { hip: [-17, 65, 0], t: 62, head: [-14, 0, 0] });
+        return [{ p: P(b, arms(6, 4, 6, 2)), d: 1.1, h: 0.2, c: 'Руки вниз' }, { p: P(b, arms(6, 86, 6, 92)), d: 0.9, h: 0.7, c: 'Крила в сторони' }]; })() },
+
     // ---------- cool-down ----------
     { id: 'cobra', name: 'Кобра (м\u2019яко)', kind: 'cool', min: 1, max: 5, view: { y: 68, e: 15 }, mat: MAT, track: ['sc'],
       cue: 'Лежачи на животі, долоні під плечима. М\u2019яко підніми груди, таз лишається на підлозі.',
@@ -225,12 +258,54 @@
     { id: 'chestOpen', name: 'Розкриття грудей', kind: 'cool', min: 1, max: 5, view: { y: 112, e: 8 }, track: ['g1'],
       cue: 'Руки в замку за спиною, лопатки разом, груди вперед. Плечі опущені.',
       frames: [{ p: P(hands(-42, -15, 2, 0, -0.3, 1)), d: 1.4, h: 0.5, c: 'Руки в замку' }, { p: P(hands(-31, -34, 2, 0, -0.3, 1), { t: -5, shf: -5, arch: -4, head: [-10, 0, 0] }), d: 1.4, h: 2.5, c: 'Груди вперед, тримай' }] },
+    { id: 'sideBend', name: 'Нахил убік з рукою вгору', kind: 'cool', min: 1, max: 5, side: true, view: { y: 8, e: 7 }, track: ['g1'],
+      cue: 'Одна рука на поясі, другу тягни вгору і через голову вбік. Не нахиляйся вперед.',
+      frames: [{ p: P(HIPS, { a1: ang(0, 172, 0, 178) }), d: 1.4, h: 0.5, c: 'Рука вгору' }, { p: P(HIPS, { hip: [0, 70.4, -4], r: 24, a2: bod(-33, 3, 21, 0, -0.5, 1), a1: ang(0, 206, 0, 226), head: [0, 0, 6] }), d: 1.5, h: 4, c: 'Тягнись убік, тримай' }] },
+    { id: 'childPose', name: 'Поза дитини', kind: 'cool', min: 1, max: 5, view: { y: 74, e: 14 }, mat: MAT, track: ['hip'],
+      cue: 'З колін відведи таз назад до п\u2019ят, руки тягни вперед, лоб донизу. Дихай у спину.',
+      frames: (() => { const b = P(FOURS, reach(34, 3, 13, -0.4, 0.2, 1));
+        return [{ p: b, d: 1.8, h: 0.4, c: 'На колінах' }, { p: P(b, { hip: [-49, 21, 0], t: 88, arch: 5, head: [4, 0, 0] }, legs(62, 4, -90, 0)), d: 1.8, h: 5, c: 'Таз до п\u2019ят, тримай' }]; })() },
+    { id: 'hipFlexor', name: 'Розтяжка передньої частини стегна', kind: 'cool', min: 1, max: 5, side: true, view: { y: 72, e: 11 }, mat: { x0: -58, x1: 62 }, track: ['hip'],
+      cue: 'Одне коліно на рушнику, друга стопа попереду. Плавно подай таз уперед, корпус тримай рівно.',
+      frames: (() => { const b = P(HIPS, { hip: [0, 38, 0], l1: at(38, 5, -9, 1, 0.6, 0), l2: ang(0, 0, -90, 0), foot2: [-90, 0] });
+        return [{ p: b, d: 1.4, h: 0.4, c: 'Стань на одне коліно' }, { p: P(b, { hip: [18, 32.6, 0], t: -4, l2: ang(-33, 0, -90, 0) }), d: 1.5, h: 4, c: 'Таз уперед, тримай' }]; })() },
+    { id: 'calfWall', name: 'Розтяжка литки біля стіни', kind: 'cool', min: 1, max: 5, side: true, view: { y: 68, e: 8 }, wall: 62, track: ['hip'],
+      cue: 'Долоні на стіні, одна нога позаду пряма, п\u2019ята притиснута до підлоги. Подайся вперед.',
+      frames: (() => { const b = P(reach(56, 104, 14, -0.3, -1, 0.5), { hand1: [175, 0], hand2: [175, 0], hip: [-6, 61, 0], t: 8, l1: at(-38, 5, -8, 1, 0, 0), l2: at(16, 5, 8, 1, 0, 0.1) });
+        return [{ p: b, d: 1.3, h: 0.4, c: 'П\u2019ята на підлозі' }, { p: P(b, { hip: [4, 55, 0], t: 16 }), d: 1.4, h: 4, c: 'Подайся вперед, тримай' }]; })() },
+    { id: 'upperBack', name: 'Округли верх спини', kind: 'cool', min: 1, max: 5, view: { y: 66, e: 7, zoom: 1.3, at: [12, 98, 0] }, track: ['g1'],
+      cue: 'Руки в замку перед собою. Тягни їх уперед, округли спину між лопатками, підборіддя вниз.',
+      frames: [{ p: P(hands(-8, 26, 2, -0.6, 0, 1)), d: 1.4, h: 0.5, c: 'Руки в замку' }, { p: P(hands(-9, 48, 2, -0.6, 0, 1), { hip: [-4, 70.4, 0], t: 6, arch: 12, shf: 7, head: [32, 0, 0] }), d: 1.5, h: 4, c: 'Тягни вперед, тримай' }] },
+    { id: 'softFold', name: 'М\u2019який нахил униз', kind: 'cool', min: 1, max: 5, view: { y: 70, e: 9 }, track: ['sc'],
+      cue: 'Зігни коліна й повільно опустись униз. Розслаб шию та руки, повиси. Без ривків.',
+      frames: [{ p: P(feet(0, 5, 10), reach(12, 60, 14, -1, 0, 0.6)), d: 2, h: 0.4, c: 'Повільно вгору' }, { p: P(feet(0, 5, 10), reach(24, 13, 10, -0.6, 0, 1), { hip: [-15, 65, 0], t: 120, arch: 9, head: [24, 0, 0] }), d: 2.2, h: 4.5, c: 'Повиси, розслабся' }] },
+
+    // ---------- breathing: the only exercises that may repeat within a session ----------
+    { id: 'bellyBreath', name: 'Дихання животом', kind: 'breath', breath: true, min: 1, max: 5, view: { y: 38, e: 7, zoom: 1.35, at: [0, 96, 0] }, hl: 'belly',
+      cue: 'Долоні на животі. Вдих носом, живіт надувається. Видих ротом, довший за вдих.',
+      frames: [{ p: P(hands(-28, 11, 3, -0.3, -0.4, 1), { waist: 5.5 }), d: 6, h: 0.3, c: 'Довгий видих' }, { p: P(hands(-28, 15, 3, -0.3, -0.4, 1), { waist: 11, shrug: 1 }), d: 4, h: 0.3, c: 'Вдих животом' }] },
+    { id: 'boxBreath', name: 'Дихання по квадрату', kind: 'breath', breath: true, min: 1, max: 5, view: { y: 14, e: 7 }, track: ['g1', 'g2'],
+      cue: 'Вдих, затримка, видих, затримка, кожне по чотири секунди. Якщо важко, не затримуй.',
+      frames: (() => { const lo = P(arms(4, 12, 10, 6)), hi = P(arms(10, 78, 10, 84), { waist: 10, shrug: 1 });
+        return [{ p: lo, d: 4, c: 'Затримай' }, { p: hi, d: 4, c: 'Вдих' }, { p: hi, d: 4, c: 'Затримай' }, { p: lo, d: 4, c: 'Видих' }]; })() },
   ];
 
   function climb(d, h) {
     const x = P(CLIMB, { l1: at(4, 21, -7, 0.6, -0.6, -0.2), foot1: [-20, 0] });
     return [{ p: CLIMB, d, h: h / 2, c: 'Назад' }, { p: x, d, h, c: 'Коліно до грудей' }, { p: CLIMB, d, h: h / 2, c: 'Назад' }, { p: M(x), d, h, c: 'Коліно до грудей' }];
   }
+
+  // what each main exercise works; the plan never puts two with the same muscles in a row.
+  // 'hands' = weight on the palms, also spread out so the wrists can rest
+  const MUSCLES = {
+    plank: ['abs'], plankStep: ['abs'], bear: ['abs', 'hands'], shoulderTaps: ['abs', 'hands'], plankPike: ['abs', 'hands'],
+    climber: ['abs', 'cardio', 'hands'], climberSlow: ['abs', 'hands'], deadBug: ['abs'], vacuum: ['abs'],
+    sidePlank: ['side'], kneeElbow: ['side'], sideCrunch: ['side'], woodChop: ['side'],
+    birdDog: ['back', 'hands'], superman: ['back'], swimmer: ['back'], reverseFly: ['back', 'shoulders'],
+    sideRaise: ['shoulders'], punches: ['shoulders'], stepJack: ['cardio', 'shoulders'], highKnees: ['cardio', 'legs'],
+    wallPushup: ['chest'], kneePushup: ['chest', 'hands'], pushup: ['chest', 'hands'],
+    squat: ['legs'], lunge: ['legs'], sideLunge: ['legs'], sideLeg: ['legs'], bridge: ['legs'], donkeyKick: ['legs', 'hands'],
+  };
 
   const LEVELS = [
     { n: 1, name: 'Пробудження', minutes: 5, work: 25, rest: 0, feel: 'Легко, без поту', icon: 'moon' },
@@ -243,5 +318,5 @@
   // relaxed breathing, used when no exercise is shown
   const IDLE = { id: 'idle', view: { y: 28, e: 9 }, frames: [{ p: P(), d: 1.8 }, { p: P({ shrug: 1.5 }, arms(3, 12, 14, 7)), d: 1.8 }] };
 
-  window.PhysF = Object.assign(window.PhysF || {}, { EXERCISES: LIST(), LEVELS, IDLE });
+  window.PhysF = Object.assign(window.PhysF || {}, { EXERCISES: LIST().map(e => Object.assign(e, { muscles: MUSCLES[e.id] || [] })), LEVELS, IDLE });
 })();

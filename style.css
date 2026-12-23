@@ -175,3 +175,11 @@ h3 { margin: 22px 0 10px; color: var(--soft); font-size: 15px; text-transform: u
 
 .link-btn.install { color: var(--gold); border: 2px solid var(--gold); margin-top: 14px; }
 .link-btn[hidden] { display: none; }
+
+/* update notice */
+.news { flex: none; background: rgba(61,220,151,.14); border: 2px solid var(--mint); border-radius: 20px; padding: 14px 16px; margin-top: 12px; }
+.news[hidden] { display: none; }
+.news b { font-size: 18px; }
+.news ul { margin: 6px 0 12px; padding-left: 20px; color: var(--soft); font-size: 14px; line-height: 1.45; }
+.news button { width: 100%; min-height: 48px; border-radius: 14px; background: var(--mint); color: #0B2A1D; font-weight: 900; font-size: 17px; }
+.news button:disabled { opacity: .6; }

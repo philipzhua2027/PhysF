@@ -5,6 +5,12 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
+  // ---------- release ----------
+  // on every release change VERSION and NEWS here, the same in version.json, and CACHE in sw.js
+  const VERSION = '1.3';
+  const NEWS = ['Вправи в тренуванні більше не повторюються', '8 нових вправ, 6 розтяжок і 2 дихальні', 'М\u2019язи чергуються, щоб встигали відпочити', 'Кнопка «Оновити» прямо в додатку'];
+  const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'manifest.webmanifest'];
+
   // ---------- storage ----------
   const KEY = 'physf.v1';
   const DEF = { history: [], settings: { voice: true, sound: true, vibe: true, skin: 'sunny', noSupine: true }, lastFeel: null };
@@ -167,20 +173,37 @@
   function buildPlan(lv, mins) {
     const L = LEVELS[lv - 1], total = mins * 60, steps = [];
     const warmAll = EXERCISES.filter(e => e.kind === 'warm' && ok(e, lv));
-    // every session has at least one neck exercise, one for arms in the warm-up and one arm stretch at the end
-    const coolAll = EXERCISES.filter(e => e.kind === 'cool' && ok(e, lv)), coolArm = pickZone(coolAll, 'arms');
-    const coolPool = [coolArm[0], ...shuffle(coolAll.filter(e => e !== coolArm[0]))];
     const push = (ex, dur, phase) => steps.push({ type: 'work', ex, dur, phase });
     // a 30-second slot: a few seconds to get ready, the rest is the exercise
-    const slot = (ex, phase) => { steps.push({ type: 'prep', dur: PREP, phase }); push(ex, 30 - PREP, phase); };
+    const slot = (ex, phase, sec) => { steps.push({ type: 'prep', dur: PREP, phase }); push(ex, (sec || 30) - PREP, phase); };
+    // stretching at the end. Every stretch is done once; when there is a lot of time, stretches are held for
+    // a minute, joint mobility not used yet is added, and only breathing exercises may come back
+    function coolDown(sec) {
+      const slots = Math.floor(sec / 30), all = EXERCISES.filter(e => e.kind === 'cool' && ok(e, lv)), arm = pickZone(all, 'arms')[0];
+      const stretches = [arm, ...shuffle(all.filter(e => e !== arm))].slice(0, slots); // always one for the arms
+      const used = new Set(steps.filter(s => s.ex).map(s => s.ex.id));
+      const spare = shuffle(EXERCISES.filter(e => e.kind === 'warm' && !e.breath && ok(e, lv) && !used.has(e.id)));
+      let nBreath = slots >= 10 ? Math.floor(slots / 10) : 0, free = slots - 2 * nBreath;
+      const st = stretches.slice(0, free); free -= st.length;
+      const long = new Set([...st.filter(e => e.side), ...st.filter(e => !e.side)].slice(0, free)); free -= long.size;
+      const mob = spare.slice(0, free); free -= mob.length;
+      nBreath += Math.floor(free / 2); const oneShort = free % 2;
+      mob.forEach(e => slot(e, 'cool'));
+      const breath = shuffle(EXERCISES.filter(e => e.breath && ok(e, lv)));
+      const order = shuffle(st); let done = 0; // breathing is spread evenly and closes the session
+      order.forEach((e, i) => {
+        slot(e, 'cool', long.has(e) ? 60 : 30);
+        while (done < nBreath && (i + 1) / order.length >= (done + 1) / nBreath) slot(breath[done++ % breath.length], 'cool', 60);
+      });
+      if (oneShort) slot(breath[done % breath.length], 'cool');
+    }
     if (lv === 1) {
       // 30 s slots: neck, arms, mobility and gentle core; extra time goes to stretching
       const easy = EXERCISES.filter(e => (e.kind === 'warm' || e.id === 'vacuum' || e.zone === 'arms' && e.kind === 'body') && ok(e, 1));
       const rest = shuffle(easy.filter(e => !e.zone)), neck = pickZone(easy, 'neck'), arm = pickZone(easy, 'arms');
       const pool = [neck[0], arm[0], rest[0], rest[1], neck[1], arm[1], rest[2], rest[3]];
-      const n = pool.length; pool.forEach((e, i) => slot(e, i < 6 ? 'warm' : 'main'));
-      let left = total - n * 30, i = 0;
-      while (left >= 30) { slot(coolPool[i % coolPool.length], 'cool'); left -= 30; i++; }
+      pool.forEach((e, i) => slot(e, i < 6 ? 'warm' : 'main'));
+      coolDown(total - pool.length * 30);
       return steps;
     }
     // warm-up 4 × 30 s
@@ -190,7 +213,6 @@
     const mainSec = L.minutes * 60 - 120 - 60;
     const cycle = L.work + L.rest;
     const n = Math.max(3, Math.round((mainSec + L.rest) / cycle));
-    const k = Math.min(n, lv <= 2 ? 5 : lv === 3 ? 6 : 7);
     const core = shuffle(EXERCISES.filter(e => e.kind === 'core' && ok(e, lv)));
     const bodyAll = EXERCISES.filter(e => e.kind === 'body' && ok(e, lv)), armFirst = pickZone(bodyAll, 'arms')[0];
     const body = [armFirst, ...shuffle(bodyAll.filter(e => e !== armFirst))]; // arms are always in the main block
@@ -199,23 +221,35 @@
     const fam = (e) => FAMILY[e.id] || e.id;
     const dedupe = (arr) => { const seen = new Set(); return arr.filter(e => !seen.has(fam(e)) && seen.add(fam(e))); };
     core.splice(0, core.length, ...dedupe(core)); body.splice(0, body.length, ...dedupe(body));
-    const k2 = Math.min(k, core.length + body.length);
-    const nCore = Math.ceil(k2 * 0.6), picks = [];
-    for (let i = 0; i < k2; i++) {
-      const wantCore = (i % 2 === 0 && core.length) || !body.length || picks.filter(p => p.kind === 'core').length < nCore - (k2 - i - 1);
-      const src = wantCore && core.length ? core : body.length ? body : core;
-      picks.push(src.shift());
-    }
-    // alternate floor and standing exercises so you don't get up and down every time? keep order, but never two identical in a row
+    // every main exercise is done once: about 60% belly, the rest legs, arms and cardio
+    const count = Math.min(n, core.length + body.length);
+    const nCore = Math.min(core.length, Math.max(Math.ceil(count * 0.6), count - body.length));
+    const picks = arrange([...core.slice(0, nCore), ...body.slice(0, count - nCore)]);
     steps.push({ type: 'prep', dur: PREP, phase: 'main' });
-    for (let i = 0; i < n; i++) {
-      push(picks[i % picks.length], L.work, 'main');
-      if (i < n - 1 && L.rest) steps.push({ type: 'rest', dur: L.rest, phase: 'main' });
-    }
-    // cool-down: 2 × 30 s + all extra minutes for stretching
-    let coolSec = 60 + (mins - L.minutes) * 60, i = 0;
-    while (coolSec >= 30) { slot(coolPool[i % coolPool.length], 'cool'); coolSec -= 30; i++; }
+    picks.forEach((ex, i) => {
+      push(ex, L.work, 'main');
+      if (i < picks.length - 1 && L.rest) steps.push({ type: 'rest', dur: L.rest, phase: 'main' });
+    });
+    // cool-down: 1 min + all extra minutes for stretching (+ whatever the main block could not fill)
+    coolDown(60 + (mins - L.minutes) * 60 + (n - picks.length) * cycle);
     return steps;
+  }
+  // order the main block: never the same muscles twice in a row, wrists get a break,
+  // and as few floor <-> standing changes as possible
+  function arrange(list) {
+    const pair = (a, b) => a.muscles.reduce((c, m) => c + (b.muscles.includes(m) ? (m === 'hands' ? 3 : 20) : 0), 0) + (!a.mat !== !b.mat ? 0.5 : 0);
+    const cost = (l) => { let c = 0; for (let i = 1; i < l.length; i++) c += pair(l[i - 1], l[i]); return c; };
+    let best = list, bestC = Infinity;
+    for (let r = 0; r < 6; r++) {
+      const l = shuffle(list); let c = cost(l);
+      for (let t = 0; t < 400; t++) {
+        const i = Math.floor(Math.random() * l.length), j = Math.floor(Math.random() * l.length);
+        [l[i], l[j]] = [l[j], l[i]]; const d = cost(l);
+        if (d <= c) c = d; else [l[i], l[j]] = [l[j], l[i]];
+      }
+      if (c < bestC) { best = l; bestC = c; }
+    }
+    return best;
   }
 
   // ---------- workout runner ----------
@@ -299,8 +333,10 @@
   $('#skipBtn').addEventListener('click', () => { tap(); idx++; if (idx >= plan.length) return finish(); paused = false; $('#pauseBtn').textContent = 'Пауза'; startStep(); });
   $('#hurtBtn').addEventListener('click', () => {
     const st = nextWork(idx); if (!st) return; // during a rest this swaps the exercise that comes next
-    const soft = (st.ex.alt && byId[st.ex.alt]) || (st.ex.kind === 'core' || st.ex.kind === 'body' ? byId.vacuum : byId.breathUp);
-    const replacement = soft.id !== st.ex.id ? soft : soft === byId.breathUp ? byId.vacuum : byId.breathUp;
+    // the easier exercise must not be one that is already in this session; breathing always fits
+    const inPlan = new Set(plan.filter(p => p.ex).map(p => p.ex.id));
+    const gentle = [st.ex.alt, st.ex.kind === 'core' || st.ex.kind === 'body' ? 'vacuum' : null].filter(id => id && !inPlan.has(id));
+    const replacement = byId[gentle[0] || (st.ex.id === 'bellyBreath' ? 'breathUp' : 'bellyBreath')];
     // swap this and all later repeats of the same exercise
     for (let i = idx; i < plan.length; i++) if (plan[i].type === 'work' && plan[i].ex.id === st.ex.id) plan[i] = Object.assign({}, plan[i], { ex: replacement });
     say('Замінюю на легшу вправу');
@@ -336,8 +372,8 @@
     const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
     lastEntry = { date: dayKey(), level, minutes: mins, feel: null, at: Date.now() };
     db.history.push(lastEntry); save();
-    const n = streak();
-    $('#finStats').textContent = `Рівень ${level} · ${mins} хв · ${plan.filter(s => s.type === 'work').length} вправ`;
+    const n = streak(), exN = new Set(plan.filter(s => s.type === 'work').map(s => s.ex.id)).size;
+    $('#finStats').textContent = `Рівень ${level} · ${mins} хв · ${exN} ${plural(exN, 'вправа', 'вправи', 'вправ')}`;
     $('#finStreak').textContent = '🔥 ' + n + ' ' + plural(n, 'день поспіль', 'дні поспіль', 'днів поспіль');
     go('finish'); confetti(); chime(); setTimeout(chime, 350); vibe([100, 60, 100, 60, 200]);
     say('Готово! Чудова робота. Серія: ' + n + ' ' + plural(n, 'день', 'дні', 'днів') + '.');
@@ -419,8 +455,49 @@
     installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('#installBtn').hidden = true;
   });
 
+  // ---------- updates ----------
+  // version.json on the site names the newest release; it is never cached
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+  let remote = null, checkedAt = 0;
+  function showNews(title, items, btn, action) {
+    $('#newsTitle').textContent = title;
+    $('#newsList').replaceChildren(...(Array.isArray(items) ? items : []).slice(0, 6).map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    $('#newsBtn').textContent = btn; $('#newsBtn').disabled = false; $('#newsBtn').onclick = action; $('#news').hidden = false;
+  }
+  async function checkUpdate() {
+    checkedAt = Date.now();
+    const r = await fetch('version.json?t=' + checkedAt, { cache: 'no-store' });
+    if (!r.ok) throw new Error('no version file');
+    const v = await r.json(); remote = newer(v.version, VERSION) ? v : null;
+    if (remote) showNews('Є оновлення ' + remote.version, remote.news, 'Оновити', applyUpdate);
+    return !!remote;
+  }
+  async function applyUpdate() {
+    const b = $('#newsBtn'); b.disabled = true; b.textContent = 'Оновлюю…';
+    try {
+      // fetch past the browser cache; nothing is replaced unless every file has arrived
+      const got = await Promise.all(APP_FILES.map(async f => { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw new Error(f); return [f, r]; }));
+      if ('caches' in window) { for (const k of (await caches.keys()).filter(k => k.startsWith('physf-'))) { const c = await caches.open(k); for (const [f, r] of got) await c.put(f, r.clone()); } }
+      location.reload();
+    } catch (e) { b.disabled = false; b.textContent = 'Не вийшло. Спробувати ще раз'; }
+  }
+  const quietCheck = () => { if (current === 'home' && Date.now() - checkedAt > 60000) checkUpdate().catch(() => {}); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') quietCheck(); });
+  $('#checkUpd').addEventListener('click', async () => {
+    const b = $('#checkUpd'); tap(); b.textContent = 'Перевіряю…';
+    try { if (await checkUpdate()) { b.textContent = 'Перевірити оновлення'; go('home'); return; } b.textContent = 'У тебе найновіша версія'; }
+    catch (e) { b.textContent = 'Не вдалося перевірити. Є інтернет?'; }
+    setTimeout(() => { b.textContent = 'Перевірити оновлення'; }, 4000);
+  });
+  $('#ver').textContent = 'PhysF v' + VERSION;
+  // after an update: say once what has changed (a fresh install sees nothing)
+  if (db.seen !== VERSION) {
+    if (db.history.length) showNews('Що нового у ' + VERSION, NEWS, 'Зрозуміло', () => { tap(); $('#news').hidden = true; db.seen = VERSION; save(); quietCheck(); });
+    else { db.seen = VERSION; save(); }
+  }
+
   // ---------- boot ----------
-  renderHome(); sky(0.15);
+  renderHome(); sky(0.15); quietCheck();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.PhysF.buildPlan = buildPlan; // for testing
 })();
