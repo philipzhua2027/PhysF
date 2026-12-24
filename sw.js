@@ -1,5 +1,5 @@
 // PhysF service worker: cache everything for offline use.
-const CACHE = 'physf-v4';
+const CACHE = 'physf-v5';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 // one missing file must not break install

@@ -7,8 +7,8 @@
 
   // ---------- release ----------
   // on every release change VERSION and NEWS here, the same in version.json, and CACHE in sw.js
-  const VERSION = '1.3';
-  const NEWS = ['Вправи в тренуванні більше не повторюються', '8 нових вправ, 6 розтяжок і 2 дихальні', 'М\u2019язи чергуються, щоб встигали відпочити', 'Кнопка «Оновити» прямо в додатку'];
+  const VERSION = '1.4';
+  const NEWS = ['70 нових вправ, тепер їх 129', 'Більше для шиї, рук, живота, спини, ніг і розтяжки', 'М\u2019язи навантажуються рівномірніше', 'День від дня вправи повторюються рідше', 'Плавніша анімація прямих ударів'];
   const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'manifest.webmanifest'];
 
   // ---------- storage ----------
@@ -169,7 +169,12 @@
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ok = (e, lv) => e.min <= lv && lv <= e.max && !(S.noSupine && e.supine);
   const PREP = 5; // seconds to look at the next exercise and get into position when there is no longer rest
-  const pickZone = (list, zone) => shuffle(list.filter(e => e.zone === zone));
+  // random order, but whatever was in the previous session goes last, so every day is different
+  const fresh = (list) => { const old = new Set(db.recent || []), l = shuffle(list); return [...l.filter(e => !old.has(e.id)), ...l.filter(e => old.has(e.id))]; };
+  // take one from each group in turn, so no muscle group crowds out the others
+  const spread = (list, key) => { const g = {}; list.forEach(e => { const k = key(e); (g[k] = g[k] || []).push(e); }); const gs = shuffle(Object.values(g)), out = [];
+    for (let i = 0; out.length < list.length; i++) gs.forEach(x => { if (x[i]) out.push(x[i]); }); return out; };
+  const pickZone = (list, zone) => fresh(list.filter(e => e.zone === zone));
   function buildPlan(lv, mins) {
     const L = LEVELS[lv - 1], total = mins * 60, steps = [];
     const warmAll = EXERCISES.filter(e => e.kind === 'warm' && ok(e, lv));
@@ -180,9 +185,9 @@
     // a minute, joint mobility not used yet is added, and only breathing exercises may come back
     function coolDown(sec) {
       const slots = Math.floor(sec / 30), all = EXERCISES.filter(e => e.kind === 'cool' && ok(e, lv)), arm = pickZone(all, 'arms')[0];
-      const stretches = [arm, ...shuffle(all.filter(e => e !== arm))].slice(0, slots); // always one for the arms
+      const stretches = [arm, ...fresh(all.filter(e => e !== arm))].slice(0, slots); // always one for the arms
       const used = new Set(steps.filter(s => s.ex).map(s => s.ex.id));
-      const spare = shuffle(EXERCISES.filter(e => e.kind === 'warm' && !e.breath && ok(e, lv) && !used.has(e.id)));
+      const spare = fresh(EXERCISES.filter(e => e.kind === 'warm' && !e.breath && ok(e, lv) && !used.has(e.id)));
       let nBreath = slots >= 10 ? Math.floor(slots / 10) : 0, free = slots - 2 * nBreath;
       const st = stretches.slice(0, free); free -= st.length;
       const long = new Set([...st.filter(e => e.side), ...st.filter(e => !e.side)].slice(0, free)); free -= long.size;
@@ -200,24 +205,30 @@
     if (lv === 1) {
       // 30 s slots: neck, arms, mobility and gentle core; extra time goes to stretching
       const easy = EXERCISES.filter(e => (e.kind === 'warm' || e.id === 'vacuum' || e.zone === 'arms' && e.kind === 'body') && ok(e, 1));
-      const rest = shuffle(easy.filter(e => !e.zone)), neck = pickZone(easy, 'neck'), arm = pickZone(easy, 'arms');
+      const rest = fresh(easy.filter(e => !e.zone)), neck = pickZone(easy, 'neck'), arm = pickZone(easy, 'arms');
       const pool = [neck[0], arm[0], rest[0], rest[1], neck[1], arm[1], rest[2], rest[3]];
       pool.forEach((e, i) => slot(e, i < 6 ? 'warm' : 'main'));
       coolDown(total - pool.length * 30);
       return steps;
     }
     // warm-up 4 × 30 s
-    const other = shuffle(warmAll.filter(e => !e.zone));
+    const other = fresh(warmAll.filter(e => !e.zone));
     for (const e of [pickZone(warmAll, 'neck')[0], pickZone(warmAll, 'arms')[0], other[0], other[1]]) slot(e, 'warm');
     // main block sized by the level's nominal minutes
     const mainSec = L.minutes * 60 - 120 - 60;
     const cycle = L.work + L.rest;
     const n = Math.max(3, Math.round((mainSec + L.rest) / cycle));
-    const core = shuffle(EXERCISES.filter(e => e.kind === 'core' && ok(e, lv)));
+    const muscle = (e) => e.muscles[0]; let nAbs = 0;
+    // the belly is the focus: it gets two turns for every one of the sides and the back
+    const core = spread(fresh(EXERCISES.filter(e => e.kind === 'core' && ok(e, lv))), e => muscle(e) === 'abs' ? 'abs' + nAbs++ % 2 : muscle(e));
     const bodyAll = EXERCISES.filter(e => e.kind === 'body' && ok(e, lv)), armFirst = pickZone(bodyAll, 'arms')[0];
-    const body = [armFirst, ...shuffle(bodyAll.filter(e => e !== armFirst))]; // arms are always in the main block
+    const upper = spread(pickZone(bodyAll.filter(e => e !== armFirst), 'arms'), muscle), lower = fresh(bodyAll.filter(e => e.zone !== 'arms'));
+    const body = [armFirst]; // arms are always in the main block, then legs and arms in turn
+    for (let i = 0; i < Math.max(upper.length, lower.length); i++) body.push(...[lower[i], upper[i]].filter(Boolean));
     // easier/harder variants of one movement count as one family: never both in a session
-    const FAMILY = { climberSlow: 'climber', kneePushup: 'pushup', wallPushup: 'pushup' };
+    const FAMILY = { climberSlow: 'climber', crossClimber: 'climber', kneePushup: 'pushup', wallPushup: 'pushup', closeWall: 'pushup', pikePushup: 'pushup',
+      kneePlank: 'plank', wallPlank: 'plank', sidePlankKnee: 'sidePlank', sidePlankDip: 'sidePlank', bearKick: 'bear', uppercut: 'punches', hook: 'punches',
+      squatReach: 'squat', chairHold: 'squat', lungeFwd: 'lunge', plankUpDown: 'plankReach', gates: 'airPress', superman: 'swimmer' };
     const fam = (e) => FAMILY[e.id] || e.id;
     const dedupe = (arr) => { const seen = new Set(); return arr.filter(e => !seen.has(fam(e)) && seen.add(fam(e))); };
     core.splice(0, core.length, ...dedupe(core)); body.splice(0, body.length, ...dedupe(body));
@@ -371,7 +382,7 @@
     stop(); sky(1);
     const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
     lastEntry = { date: dayKey(), level, minutes: mins, feel: null, at: Date.now() };
-    db.history.push(lastEntry); save();
+    db.history.push(lastEntry); db.recent = [...new Set(plan.slice(0, idx + 1).filter(s => s.ex && !s.ex.breath).map(s => s.ex.id))]; save();
     const n = streak(), exN = new Set(plan.filter(s => s.type === 'work').map(s => s.ex.id)).size;
     $('#finStats').textContent = `Рівень ${level} · ${mins} хв · ${exN} ${plural(exN, 'вправа', 'вправи', 'вправ')}`;
     $('#finStreak').textContent = '🔥 ' + n + ' ' + plural(n, 'день поспіль', 'дні поспіль', 'днів поспіль');
