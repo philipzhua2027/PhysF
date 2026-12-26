@@ -5,7 +5,7 @@
 // Camera yaw: 0 = front view, 90 = side view (character faces right).
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
-  const L = { torso: 44, shW: 12.5, hipW: 6.5, ua: 24, la: 22, hand: 6, th: 33, sh: 33, foot: 11, neck: 4, head: 13 };
+  const L = { torso: 44, shW: 12.5, hipW: 6.5, ua: 24, la: 22, hand: 6, th: 33, sh: 33, foot: 11, neck: 4, head: 13, shD: 2, shF: 0 };
 
   const SKINS = {
     sunny: { name: 'Сонечко', flesh: '#FFD36E', shirt: '#FF7A3C', pants: '#3B6FE0', shoes: '#FFFFFF', line: '#4A2412' },
@@ -46,7 +46,7 @@
     o.belly = mad(mad(p.hip, up, L.torso * 0.36), fwd, 4 - p.arch * 0.45);
     const midZ = norm(mix2(zs, 0.5, zh, 0.5));
     for (const [i, side] of [[1, -1], [2, 1]]) {
-      const S = mad(mad(mad(o.sc, zs, side * L.shW), up, p.shrug - 2), chest, p.shf);
+      const S = mad(mad(mad(o.sc, zs, side * L.shW), up, p.shrug - L.shD), chest, p.shf + L.shF);
       const H = mad(p.hip, zh, side * L.hipW);
       o['s' + i] = S; o['p' + i] = H; o['m' + i] = mad(o.mid, midZ, side * p.waist);
       const a = p['a' + i], v = a.v; let e, h;
@@ -174,6 +174,9 @@
 
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), t = [15, 20, 50];
     return '#' + [16, 8, 0].map((s, i) => Math.round(((n >> s) & 255) * (1 - k) + t[i] * k).toString(16).padStart(2, '0')).join(''); };
+
+  // body of the realistic 3D character (human.js): broader shoulders, hands and feet where a person has them
+  const useHumanBody = () => Object.assign(L, { torso: 42, shW: 15.9, hipW: 8.7, ua: 23, la: 21.5, neck: 2, head: 11, shD: 3, shF: 1.5 });
 
   let uid = 0;
   class Figure {
@@ -335,5 +338,5 @@
     }
   }
 
-  window.PhysF = Object.assign(window.PhysF || {}, { Figure, SKINS, headIcon, mirrorPose: mirror, cycle, solvePose: solve, poseAt: at });
+  window.PhysF = Object.assign(window.PhysF || {}, { Figure, SKINS, headIcon, mirrorPose: mirror, cycle, solvePose: solve, poseAt: at, projectPoint: project, fitCamera: fit, useHumanBody });
 })();

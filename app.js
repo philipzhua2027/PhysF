@@ -1,24 +1,25 @@
 // PhysF — app logic: screens, plan builder, workout runner, voice, sounds, history.
 (function () {
-  const { EXERCISES, LEVELS, Figure, SKINS, headIcon } = window.PhysF;
+  const { EXERCISES, LEVELS, LOOKS, createFigure } = window.PhysF;
   const byId = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   // ---------- release ----------
   // on every release change VERSION and NEWS here, the same in version.json, and CACHE in sw.js
-  const VERSION = '1.4';
-  const NEWS = ['70 нових вправ, тепер їх 129', 'Більше для шиї, рук, живота, спини, ніг і розтяжки', 'М\u2019язи навантажуються рівномірніше', 'День від дня вправи повторюються рідше', 'Плавніша анімація прямих ударів'];
-  const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'manifest.webmanifest'];
+  const VERSION = '1.5';
+  const NEWS = ['Замість паличок тепер справжня 3D-фігура людини', 'Під час вправи підсвічуються м\u2019язи, які працюють', 'Нові образи для персонажа в налаштуваннях'];
+  const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'human.js', 'human.bin', 'manifest.webmanifest'];
 
   // ---------- storage ----------
   const KEY = 'physf.v1';
-  const DEF = { history: [], settings: { voice: true, sound: true, vibe: true, skin: 'sunny', noSupine: true }, lastFeel: null };
+  const DEF = { history: [], settings: { voice: true, sound: true, vibe: true, skin: 'coach', noSupine: true }, lastFeel: null };
   let db;
   try { db = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); db.settings = Object.assign({}, DEF.settings, db.settings); }
   catch (e) { db = JSON.parse(JSON.stringify(DEF)); }
   const save = () => localStorage.setItem(KEY, JSON.stringify(db));
   const S = db.settings;
+  if (!LOOKS[S.skin]) S.skin = 'coach'; // looks from before 1.5
 
   const dayKey = (d) => { const x = d || new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const doneDays = () => new Set(db.history.map(h => h.date));
@@ -88,8 +89,8 @@
   }
 
   // ---------- figures ----------
-  const figHome = new Figure($('#figHome'));
-  const figWork = new Figure($('#figWork'), 25);
+  const figHome = createFigure($('#figHome'));
+  const figWork = createFigure($('#figWork'), 25);
   figHome.setSkin(S.skin); figWork.setSkin(S.skin);
   const homeDemo = ['march', 'armCircles', 'squat', 'kneeElbow', 'stepJack'];
   let demoI = 0;
@@ -432,12 +433,13 @@
   const k7 = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 
   // ---------- settings ----------
+  const lookIcon = (L) => `<svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#18224A"/><path d="M4 40c0-9 5-13 11-14h10c6 1 11 5 11 14z" fill="${L.shirt}"/><path d="M15.5 20h9v6c-2 4-7 4-9 0z" fill="${L.skin}"/><path d="M12.5 13c0-6 15-6 15 0v3c0 5-4 9-7.5 9s-7.5-4-7.5-9z" fill="${L.skin}"/><path d="M12 15c-1.5-9 3-11 8-11s9.500 2 8 11c-1-3-1.500-4-2.500-5-3 1-8 1-11 0-1 1-1.500 2-2.500 5z" fill="${L.hair}"/></svg>`;
   function renderSettings() {
     const box = $('#skins'); box.innerHTML = '';
-    for (const id in SKINS) {
+    for (const id in LOOKS) {
       const b = document.createElement('button'); b.className = 'skin' + (S.skin === id ? ' sel' : '');
-      b.innerHTML = `<svg viewBox="-20 -24 40 40">${headIcon(id)}</svg>`;
-      const t = document.createElement('div'); t.textContent = SKINS[id].name; b.appendChild(t);
+      b.innerHTML = lookIcon(LOOKS[id]);
+      const t = document.createElement('div'); t.textContent = LOOKS[id].name; b.appendChild(t);
       b.addEventListener('click', () => { tap(); S.skin = id; save(); figHome.setSkin(id); figWork.setSkin(id); renderSettings(); });
       box.appendChild(b);
     }
