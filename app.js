@@ -7,8 +7,8 @@
 
   // ---------- release ----------
   // on every release change VERSION and NEWS here, the same in version.json, and CACHE in sw.js
-  const VERSION = '1.5';
-  const NEWS = ['Замість паличок тепер справжня 3D-фігура людини', 'Під час вправи підсвічуються м\u2019язи, які працюють', 'Нові образи для персонажа в налаштуваннях'];
+  const VERSION = '1.6';
+  const NEWS = ['Персонаж тепер схожий на тебе: зачіска, борода, риси обличчя', 'Реалістичніше світло, тіні, шкіра й тканина', 'Спокійні темні кольори замість мультяшних'];
   const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'figure.js', 'human.js', 'human.bin', 'manifest.webmanifest'];
 
   // ---------- storage ----------
@@ -41,7 +41,6 @@
     const [p0, t0, b0] = stops[i], [p1, t1, b1] = stops[i + 1]; const k = Math.min(1, Math.max(0, (p - p0) / (p1 - p0)));
     const r = document.documentElement.style;
     r.setProperty('--top', mix(t0, t1, k)); r.setProperty('--bottom', mix(b0, b1, k)); r.setProperty('--p', p.toFixed(3));
-    document.querySelector('meta[name=theme-color]').setAttribute('content', mix(t0, t1, k));
   }
 
   // ---------- navigation ----------
@@ -433,7 +432,7 @@
   const k7 = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 
   // ---------- settings ----------
-  const lookIcon = (L) => `<svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#18224A"/><path d="M4 40c0-9 5-13 11-14h10c6 1 11 5 11 14z" fill="${L.shirt}"/><path d="M15.5 20h9v6c-2 4-7 4-9 0z" fill="${L.skin}"/><path d="M12.5 13c0-6 15-6 15 0v3c0 5-4 9-7.5 9s-7.5-4-7.5-9z" fill="${L.skin}"/><path d="M12 15c-1.5-9 3-11 8-11s9.500 2 8 11c-1-3-1.500-4-2.500-5-3 1-8 1-11 0-1 1-1.500 2-2.500 5z" fill="${L.hair}"/></svg>`;
+  const lookIcon = (L) => `<svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#2A2D32"/><path d="M4 40c0-9 5-13 11-14h10c6 1 11 5 11 14z" fill="${L.shirt}"/><path d="M15.5 20h9v6c-2 4-7 4-9 0z" fill="${L.skin}"/><path d="M12.5 13c0-6 15-6 15 0v3c0 5-4 9-7.5 9s-7.5-4-7.5-9z" fill="${L.skin}"/><path d="M12 15c-1.5-9 3-11 8-11s9.500 2 8 11c-1-3-1.500-4-2.500-5-3 1-8 1-11 0-1 1-1.500 2-2.500 5z" fill="${L.hair}"/><path d="M12.6 16c1 2 3 2.500 4.500 2h5.800c1.500.5 3.500 0 4.500-2 .4 6-3 13-7.400 13s-7.800-7-7.400-13z" fill="${L.beard}"/></svg>`;
   function renderSettings() {
     const box = $('#skins'); box.innerHTML = '';
     for (const id in LOOKS) {
