@@ -3,163 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#131518">
+<meta name="theme-color" content="#F2F2EF">
 <title>PhysF</title>
-<meta name="claude:search" content="PhysF is a morning exercise app with five load levels picked by how you feel and how many minutes you have. An animated cartoon character demonstrates each move while a ring timer counts down, with voice cues, sounds, a day streak and a calendar. Similar to a 7-minute workout or home fitness timer app.">
+<meta name="claude:search" content="PhysF is a home workout app in Ukrainian: a morning routine, programs by body area and situation, multi-day plans, an exercise catalogue, custom workouts and progress statistics. A realistic 3D character demonstrates each move while a timer counts down, with voice cues and sounds. Similar to Home Workout or a 7-minute workout app.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="sky" aria-hidden="true">
-  <div class="stars"></div>
-  <div id="sun"></div>
-</div>
-
 <main id="app">
-  <!-- HOME -->
-  <section id="home" class="screen active">
-    <header class="top">
-      <div class="brand">Phys<span>F</span></div>
-      <button class="icon-btn" data-go="settings" aria-label="Налаштування">
-        <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.5.1-1-.1-1 2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11l-.1 1 .1 1-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.6Z"/></svg>
-      </button>
-    </header>
-    <div class="news" id="news" hidden>
-      <b id="newsTitle"></b>
-      <ul id="newsList"></ul>
-      <button id="newsBtn"></button>
+  <section id="home" class="screen tabbed"></section>
+  <section id="programs" class="screen tabbed"></section>
+  <section id="library" class="screen tabbed"></section>
+  <section id="progress" class="screen tabbed"></section>
+  <section id="profile" class="screen tabbed"></section>
+  <section id="detail" class="screen"></section>
+  <section id="plan" class="screen"></section>
+  <section id="exercise" class="screen">
+    <div class="ex-stage"><svg id="figEx" class="fig"></svg>
+      <button class="round over-l" data-back aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="round over-r" id="exTurn" aria-label="Показати з іншого боку"><svg viewBox="0 0 24 24"><path d="M4 12a8 4 0 1 0 8-4M12 8l3-3M12 8l3 3"/></svg></button>
+      <div class="badge" id="exBadge" hidden></div>
     </div>
-    <div class="greet" id="greet">Доброго ранку!</div>
-    <div class="stage small"><svg id="figHome" class="fig"></svg></div>
-    <div class="streak">
-      <div class="flame" id="flame">
-        <svg viewBox="0 0 24 32"><path d="M12 1c1 6 8 9 8 18a8 8 0 0 1-16 0c0-5 3-7 4-11 1 3 3 4 3 4S10 7 12 1Z"/></svg>
-      </div>
-      <div><b id="streakNum">0</b> <span id="streakWord">днів поспіль</span><small id="streakHint">Почни серію сьогодні</small></div>
-    </div>
-    <div class="week" id="week"></div>
-    <button class="big-btn" data-go="mood">Почати зарядку</button>
-    <button class="link-btn install" id="installBtn" hidden>Встановити на телефон</button>
-    <button class="link-btn" data-go="calendar">Календар</button>
+    <div id="exBody"></div>
   </section>
+  <section id="builder" class="screen"></section>
 
-  <!-- MOOD -->
-  <section id="mood" class="screen">
-    <header class="top"><button class="icon-btn back" data-go="home" aria-label="Назад">‹</button><div class="step">1 / 2</div><span></span></header>
-    <h1>Як ти сьогодні?</h1>
-    <div class="choices" id="moodChoices">
-      <button class="choice" data-mood="hard"><span class="emo e-hard"></span><b>Важко</b><small>не виспався, ломить</small></button>
-      <button class="choice" data-mood="ok"><span class="emo e-ok"></span><b>Нормально</b><small>звичайний ранок</small></button>
-      <button class="choice" data-mood="good"><span class="emo e-good"></span><b>Бадьоро</b><small>енергії багато</small></button>
-    </div>
-  </section>
-
-  <!-- TIME -->
-  <section id="time" class="screen">
-    <header class="top"><button class="icon-btn back" data-go="mood" aria-label="Назад">‹</button><div class="step">2 / 2</div><span></span></header>
-    <h1>Скільки є часу?</h1>
-    <div class="times" id="timeChoices">
-      <button data-min="5">5<small>хв</small></button>
-      <button data-min="10">10<small>хв</small></button>
-      <button data-min="15">15<small>хв</small></button>
-      <button data-min="20">20<small>хв</small></button>
-      <button data-min="25">25<small>хв</small></button>
-    </div>
-  </section>
-
-  <!-- LEVEL -->
-  <section id="level" class="screen">
-    <header class="top"><button class="icon-btn back" data-go="time" aria-label="Назад">‹</button><div class="step">Твій рівень</div><span></span></header>
-    <div class="level-card">
-      <button class="lv-arrow" id="lvDown" aria-label="Легше">−</button>
-      <div class="lv-main">
-        <div class="lv-icon" id="lvIcon"></div>
-        <div class="lv-num" id="lvNum">Рівень 3</div>
-        <div class="lv-name" id="lvName">Тонус</div>
-        <div class="lv-feel" id="lvFeel"></div>
-      </div>
-      <button class="lv-arrow" id="lvUp" aria-label="Важче">+</button>
-    </div>
-    <p class="hint" id="lvHint"></p>
-    <ul class="plan" id="planList"></ul>
-    <p class="towel">Постели складений рушник або плед для вправ на підлозі.</p>
-    <button class="big-btn" id="startBtn">Поїхали</button>
-  </section>
-
-  <!-- WORKOUT -->
   <section id="workout" class="screen">
-    <header class="top">
-      <button class="icon-btn" id="quitBtn" aria-label="Завершити">✕</button>
-      <div class="wk-progress"><div id="wkBar"></div></div>
-      <div class="quick">
-        <button class="icon-btn tog" id="qVoice" aria-label="Голос"></button>
-        <button class="icon-btn tog" id="qSound" aria-label="Звуки"></button>
+    <header class="wk-top">
+      <button class="round" id="quitBtn" aria-label="Завершити"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div id="wkCount"></div>
+      <div class="pair">
+        <button class="round" id="qVoice" aria-label="Голос"><svg viewBox="0 0 24 24"><path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM6 11v1a6 6 0 0 0 12 0v-1M12 18v3"/></svg></button>
+        <button class="round" id="qSound" aria-label="Звуки"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM17 9c1.500 2 1.500 4 0 6"/></svg></button>
       </div>
     </header>
-    <div class="wk-phase" id="wkPhase">Розминка</div>
-    <div class="stage">
-      <svg class="ring" viewBox="0 0 120 120"><path d="M60 3H97A20 20 0 0 1 117 23V97A20 20 0 0 1 97 117H23A20 20 0 0 1 3 97V23A20 20 0 0 1 23 3Z" class="ring-bg"/><path d="M60 3H97A20 20 0 0 1 117 23V97A20 20 0 0 1 97 117H23A20 20 0 0 1 3 97V23A20 20 0 0 1 23 3Z" pathLength="339.3" class="ring-fg" id="ringFg"/></svg>
+    <div class="segs" id="wkSegs"></div>
+    <div class="wk-stage">
       <svg id="figWork" class="fig"></svg>
       <div class="badge" id="wkBadge" hidden></div>
-      <button class="turn" id="turnBtn" aria-label="Показати з іншого боку"><svg viewBox="0 0 24 24"><path d="M4 12a8 4 0 1 0 8-4M12 8l3-3M12 8l3 3" /></svg></button>
+      <button class="round over-r low" id="turnBtn" aria-label="Показати з іншого боку"><svg viewBox="0 0 24 24"><path d="M4 12a8 4 0 1 0 8-4M12 8l3-3M12 8l3 3"/></svg></button>
+      <div class="wk-bar"><i id="wkBar"></i></div>
     </div>
-    <div class="timer" id="wkTimer">0:30</div>
-    <h2 id="wkName">Вправа</h2>
-    <p class="cue" id="wkCue"></p>
-    <div class="next" id="wkNext"></div>
+    <div class="wk-info">
+      <div class="wk-phase" id="wkPhase"></div>
+      <div class="wk-row"><h1 id="wkName"></h1><div class="timer" id="wkTimer">0:30</div></div>
+      <p id="wkCue"></p>
+    </div>
+    <div class="wk-next" id="wkNext"></div>
     <div class="controls">
-      <button class="ctl" id="hurtBtn">Болить</button>
-      <button class="ctl main" id="pauseBtn">Пауза</button>
-      <button class="ctl" id="skipBtn">Далі ›</button>
+      <button class="btn soft" id="hurtBtn">Болить</button>
+      <button class="btn dark" id="pauseBtn">Пауза</button>
+      <button class="btn soft" id="skipBtn">Далі</button>
     </div>
   </section>
 
-  <!-- FINISH -->
-  <section id="finish" class="screen">
-    <div class="confetti" id="confetti"></div>
-    <div class="fin-sun"></div>
-    <h1>Зарядку зроблено!</h1>
-    <p class="fin-stats" id="finStats"></p>
-    <div class="fin-streak" id="finStreak"></div>
-    <h3>Як було?</h3>
-    <div class="checkin">
-      <button data-feel="easy">Легко</button>
-      <button data-feel="ok">Саме те</button>
-      <button data-feel="hard">Важко</button>
-    </div>
-  </section>
-
-  <!-- CALENDAR -->
-  <section id="calendar" class="screen">
-    <header class="top"><button class="icon-btn back" data-go="home" aria-label="Назад">‹</button><div class="step" id="calTitle">Календар</div><span></span></header>
-    <div class="cal-nav"><button id="calPrev">‹</button><b id="calMonth"></b><button id="calNext">›</button></div>
-    <div class="cal" id="calGrid"></div>
-    <div class="cal-legend" id="calLegend"></div>
-    <div class="cal-total" id="calTotal"></div>
-  </section>
-
-  <!-- SETTINGS -->
-  <section id="settings" class="screen">
-    <header class="top"><button class="icon-btn back" data-go="home" aria-label="Назад">‹</button><div class="step">Налаштування</div><span></span></header>
-    <h3>Персонаж</h3>
-    <div class="skins" id="skins"></div>
-    <h3>Звук</h3>
-    <label class="row"><span>Голосові підказки</span><input type="checkbox" id="sVoice"><i></i></label>
-    <label class="row"><span>Звуки таймера</span><input type="checkbox" id="sSound"><i></i></label>
-    <label class="row"><span>Вібрація</span><input type="checkbox" id="sVibe"><i></i></label>
-    <h3>Вправи</h3>
-    <label class="row"><span>Без вправ лежачи на спині</span><input type="checkbox" id="sNoSupine"><i></i></label>
-    <button class="link-btn" id="testVoice">Перевірити голос</button>
-    <button class="link-btn danger" id="resetBtn">Скинути історію</button>
-    <button class="link-btn" id="checkUpd">Перевірити оновлення</button>
-    <p class="ver"><span id="ver">PhysF</span> · усі вправи безпечні для куприка · працює офлайн</p>
-  </section>
+  <section id="finish" class="screen"></section>
 </main>
+<nav id="tabs" aria-label="Розділи"></nav>
+<div id="sheet" hidden><div class="shade" data-close></div><div class="panel" role="dialog" aria-modal="true" id="sheetBody"></div></div>
+<div id="toast" role="status" hidden></div>
 
 <script src="figure.js"></script>
 <script src="exercises.js"></script>
+<script src="pictures.js"></script>
+<script src="programs.js"></script>
 <script src="human.js"></script>
 <script src="app.js"></script>
 </body>

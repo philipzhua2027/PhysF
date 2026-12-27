@@ -226,7 +226,7 @@
       this.arrows = [0, 1].map(() => {
         const g = this.el('g', { opacity: 0 });
         const mk = (w, c) => this.el('path', { fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-        return { g, o: mk(6, 'rgba(10,18,45,.75)'), c: mk(3, '#3DFFB0') };
+        return { g, o: mk(6, 'rgba(255,255,255,.9)'), c: mk(3, '#E4500F') };
       });
     }
     setSkin(id) { if (SKINS[id]) { this.skin = id; this.build(); } }
