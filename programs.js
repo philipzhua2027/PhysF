@@ -4,6 +4,7 @@
   const { EXERCISES, LEVELS } = window.PhysF;
   let DB = () => ({}), standing = false; // standing = the session must not go down to the floor
   const S = () => DB().settings || {};
+  const prioOf = (id) => (DB().prio || {})[id] || 0; // 1 green, 0 yellow, -1 red
   const isHidden = (id) => (DB().hidden || []).includes(id);
 
   // ---------- body areas ----------
@@ -14,14 +15,14 @@
   EXERCISES.forEach(e => { e.area = areaOf(e); });
   const has = (...ids) => (e) => ids.includes(e.id);
   const BACK_SOFT = ['catCow', 'standCat', 'pelvicTilt', 'torsoTwist', 'goodMorning', 'hipRoll', 'openFours', 'cobra', 'childPose', 'upperBack', 'softFold', 'threadNeedle', 'puppy',
-    'sphinx', 'standTwist', 'wallLat', 'sideChild', 'backBend', 'sideBend'];
+    'sphinx', 'standTwist', 'wallLat', 'sideChild', 'backBend', 'sideBend', 'rollDown', 'foursRock', 'foursCircle', 'moonBend', 'gateStretch', 'wallHigh', 'wallScap'];
   // what a program can ask for in its main part
   const POOL = {
     neck: e => e.zone === 'neck', back: e => e.area === 'back', abs: e => e.area === 'abs', arms: e => e.area === 'arms', legs: e => e.area === 'legs',
     stretch: e => e.kind === 'cool' && e.zone !== 'neck', mob: e => e.kind === 'warm' && !e.zone && !e.breath, breath: e => e.breath,
-    backSoft: has(...BACK_SOFT), box: has('punches', 'uppercut', 'hook'), cardio: e => e.muscles.includes('cardio') && e.area === 'legs',
-    posture: has('wallAngel', 'wallChin', 'standRow', 'chinTuck', 'chinTurn', 'neckLong', 'chestOpen', 'reverseFly', 'hingeHold', 'latPull', 'upperBack', 'proneCobra', 'proneAngel', 'wallLat'),
-    hands: has('wristFlex', 'wristCircle', 'wristStretch', 'prayer', 'elbowCircle', 'shoulderRoll', 'hug', 'crossArm', 'triceps', 'skyStretch'),
+    backSoft: has(...BACK_SOFT), box: has('punches', 'uppercut', 'hook', 'punchUp', 'speedBag', 'frontKick'), cardio: e => e.muscles.includes('cardio') && e.area === 'legs',
+    posture: has('wallAngel', 'wallChin', 'standRow', 'chinTuck', 'chinTurn', 'neckLong', 'chestOpen', 'reverseFly', 'hingeHold', 'latPull', 'upperBack', 'proneCobra', 'proneAngel', 'wallLat', 'wyRaise', 'hingeY', 'hingeWide', 'wallScap', 'proneW', 'wallNeckTurn', 'foursChin', 'elbowGrab', 'wallHigh', 'palmPull'),
+    hands: has('wristFlex', 'wristCircle', 'wristStretch', 'prayer', 'elbowCircle', 'shoulderRoll', 'hug', 'crossArm', 'triceps', 'skyStretch', 'prayerBack', 'elbowGrab', 'palmPress', 'palmPull', 'wallHigh'),
   };
 
   // ---------- programs ----------
@@ -37,7 +38,7 @@
     P('box', 'Бокс', 'Плечі, корпус, пульс', 'hook', 15, 3, { box: 0.35, cardio: 0.25, abs: 0.25, arms: 0.15 }, { stand: true, about: 'Удари в повітря, кроки й робота корпусом. Добре збиває напругу.' }),
     P('cardio', 'Кардіо без стрибків', 'Пульс і витривалість', 'skater', 15, 3, { cardio: 0.5, legs: 0.3, abs: 0.2 }, { about: 'Піднімає пульс кроками замість стрибків, щоб не бити по спині й сусідах.' }),
     P('sleep', 'Перед сном', 'Розтяжка і дихання', 'puppy', 10, 1, { stretch: 0.8, breath: 0.2 }, { calm: true, about: 'Повільні розтяжки й довгий видих, щоб швидше заспокоїтись.' }),
-    P('calm', 'Дихання і спокій', 'Лише дихання', 'bellyBreath', 5, 1, { breath: 1 }, { calm: true, breathOnly: true, stand: true, about: 'Чотири способи дихання по хвилині й більше. Можна робити будь-де.' }),
+    P('calm', 'Дихання і спокій', 'Лише дихання', 'bellyBreath', 5, 1, { breath: 1 }, { calm: true, breathOnly: true, stand: true, about: 'Різні способи дихання, кожен по хвилині й більше. Можна робити будь-де.' }),
   ];
   const byArea = [
     ['neck', 'Шия', 'neckTilt', { neck: 0.75, posture: 0.25 }, ['neckTilt', 'neckHand', 'neckSide'], 'Рухливість, опір долонею і розтяжка шиї.'],
@@ -71,17 +72,24 @@
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ok = (e, lv) => e.min <= lv && lv <= e.max && !(S().noSupine && e.supine) && !isHidden(e.id) && !(standing && e.mat);
   const PREP = 5; // seconds to look at the next exercise and get into position when there is no longer rest
-  // random order, but whatever was in the previous session goes last, so every day is different
-  const fresh = (list) => { const old = new Set(DB().recent || []), fav = new Set(DB().fav || []), l0 = shuffle(list), l = [...l0.filter(e => fav.has(e.id)), ...l0.filter(e => !fav.has(e.id))]; return [...l.filter(e => !old.has(e.id)), ...l.filter(e => old.has(e.id))]; };
-  // take one from each group in turn, so no muscle group crowds out the others
-  const spread = (list, key) => { const g = {}; list.forEach(e => { const k = key(e); (g[k] = g[k] || []).push(e); }); const gs = shuffle(Object.values(g)), out = [];
+  // Random order where a green exercise is five times likelier to come first than a yellow one, and a red one
+  // four times less likely. What was in the previous session goes last, so every day is different; only a green
+  // exercise may come back the next day, with a lower chance.
+  const WEIGHT = { 1: 5, 0: 1, '-1': 0.25 };
+  const weigh = (list, k) => list.map(e => [e, -Math.log(1 - Math.random()) / (WEIGHT[prioOf(e.id)] * (k ? k(e) : 1))]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const fresh = (list) => { const old = new Set(DB().recent || []), late = (e) => old.has(e.id) && prioOf(e.id) < 1;
+    return [...weigh(list.filter(e => !late(e)), e => old.has(e.id) ? 0.3 : 1), ...weigh(list.filter(late))]; };
+  // take one from each group in turn, so no muscle group crowds out the others; groups that start with a green one go first
+  const spread = (list, key) => { const g = {}; list.forEach(e => { const k = key(e); (g[k] = g[k] || []).push(e); }); const gs = shuffle(Object.values(g)).sort((a, b) => prioOf(b[0].id) - prioOf(a[0].id)), out = [];
     for (let i = 0; out.length < list.length; i++) gs.forEach(x => { if (x[i]) out.push(x[i]); }); return out; };
   const pickZone = (list, zone) => fresh(list.filter(e => e.zone === zone));
   const first = (list, test) => [...list.filter(test), ...list.filter(e => !test(e))];
   // easier/harder variants of one movement count as one family: never both in a session
   const FAMILY = { climberSlow: 'climber', crossClimber: 'climber', kneePushup: 'pushup', wallPushup: 'pushup', closeWall: 'pushup', pikePushup: 'pushup',
     kneePlank: 'plank', wallPlank: 'plank', sidePlankKnee: 'sidePlank', sidePlankDip: 'sidePlank', bearKick: 'bear', uppercut: 'punches', hook: 'punches',
-    squatReach: 'squat', chairHold: 'squat', lungeFwd: 'lunge', plankUpDown: 'plankReach', gates: 'airPress', superman: 'swimmer', proneStar: 'swimmer', pronePull: 'proneAngel', proneCobra: 'proneAngel', birdDogSide: 'birdDog', fourArm: 'birdDog', hingeRow: 'hingeHold', latPull: 'standRow' };
+    squatReach: 'squat', chairHold: 'squat', lungeFwd: 'lunge', plankUpDown: 'plankReach', gates: 'airPress', superman: 'swimmer', proneStar: 'swimmer', pronePull: 'proneAngel', proneCobra: 'proneAngel', birdDogSide: 'birdDog', fourArm: 'birdDog', hingeRow: 'hingeHold', latPull: 'standRow',
+    inchworm: 'plankPike', plankKnees: 'plank', plankRock: 'plank', bearTap: 'bear', sidePlankTurn: 'sidePlank', sidePlankLeg: 'sidePlank', wallClimb: 'climber', kneeChop: 'woodChop', starCrunch: 'sideCrunch', punchUp: 'punches', speedBag: 'punches',
+    hingeWide: 'hingeHold', hingeY: 'hingeHold', proneW: 'proneAngel', splitSquat: 'lunge', lungeKnee: 'lunge', squatPulse: 'squat', squatSide: 'squat', wallSit: 'squat', chairTwist: 'squat', sumoCalf: 'sumo', hydrantKick: 'hydrant', rainbow: 'donkeyKick', legCircle: 'sideLeg', armPulse: 'sideRaise', overTriceps: 'kickback', backPulse: 'kickback' };
   const fam = (e) => FAMILY[e.id] || e.id;
   // stretching at the end. Every stretch is done once; when there is a lot of time, stretches are held for
   // a minute, joint mobility not used yet is added, and only breathing exercises may come back
@@ -96,7 +104,7 @@
     const mob = spare.slice(0, free); free -= mob.length;
     nBreath += Math.floor(free / 2); const oneShort = free % 2;
     mob.forEach(e => slot(e, 'cool'));
-    const breath = shuffle(EXERCISES.filter(e => e.breath && ok(e, lv)));
+    const breath = weigh(EXERCISES.filter(e => e.breath && ok(e, lv)));
     const order = shuffle(st); let done = 0; // breathing is spread evenly and closes the session
     order.forEach((e, i) => {
       slot(e, 'cool', long.has(e) ? 60 : 30);
@@ -177,8 +185,8 @@
     const push = (ex, dur, phase) => { steps.push({ type: 'work', ex, dur, phase }); used.add(ex.id); };
     const slot = (ex, phase, sec) => { steps.push({ type: 'prep', dur: PREP, phase }); push(ex, (sec || 30) - PREP, phase); };
     const all = EXERCISES.filter(e => ok(e, lv));
-    if (p.breathOnly) { // four ways to breathe, each once in a row, a minute or longer
-      const br = shuffle(all.filter(e => e.breath)), n = Math.min(br.length, Math.floor(total / 60)), each = Math.floor(total / n / 5) * 5;
+    if (p.breathOnly) { // ways to breathe, each once in a row, a minute or longer
+      const br = weigh(all.filter(e => e.breath)), n = Math.min(br.length, Math.floor(total / 60)), each = Math.floor(total / n / 5) * 5;
       for (let i = 0; i < n; i++) slot(br[i], 'main', i < n - 1 ? each : total - each * (n - 1));
       return steps;
     }
@@ -223,7 +231,7 @@
     c.ids.map(id => EXERCISES.find(e => e.id === id)).filter(Boolean).forEach((ex, i) => {
       steps.push({ type: i && c.rest > PREP ? 'rest' : 'prep', dur: i ? c.rest : PREP, phase: 'main' }); steps.push({ type: 'work', ex, dur: c.work, phase: 'main' });
     });
-    if (c.cool) { const st = fresh(all.filter(e => e.kind === 'cool')); [st[0], st[1]].filter(Boolean).forEach(e => slot(e, 'cool')); slot(shuffle(all.filter(e => e.breath && e.kind === 'breath'))[0], 'cool', 60); }
+    if (c.cool) { const st = fresh(all.filter(e => e.kind === 'cool')); [st[0], st[1]].filter(Boolean).forEach(e => slot(e, 'cool')); slot(weigh(all.filter(e => e.breath && e.kind === 'breath'))[0], 'cool', 60); }
     return steps;
   }
   const build = (p, lv, mins) => p.custom ? buildCustom(p.custom) : p.mix ? buildFocus(p, lv, mins) : buildPlan(lv, mins);
@@ -242,15 +250,42 @@
     return true;
   }
 
-  // ---------- achievements ----------
-  // value(h) is compared with the target; h = numbers from the history
-  const ACHIEVEMENTS = [
-    ['first', 'Перший крок', 'Перше тренування', 1, h => h.count], ['s7', 'Тиждень поспіль', '7 днів без пропусків', 7, h => h.best], ['s14', 'Два тижні', '14 днів поспіль', 14, h => h.best],
-    ['s30', 'Місяць поспіль', '30 днів без пропусків', 30, h => h.best], ['c25', 'Двадцять п\u2019ять', '25 тренувань', 25, h => h.count], ['c50', 'Пів сотні', '50 тренувань', 50, h => h.count], ['c100', 'Сотня', '100 тренувань', 100, h => h.count],
-    ['m100', 'Сто хвилин', '100 хвилин руху', 100, h => h.minutes], ['m500', 'П\u2019ятсот хвилин', '500 хвилин руху', 500, h => h.minutes], ['m1000', 'Тисяча хвилин', '1000 хвилин руху', 1000, h => h.minutes],
-    ['l4', 'Серйозне навантаження', 'Тренування 4 рівня', 4, h => h.level], ['l5', 'Повний заряд', 'Тренування 5 рівня', 5, h => h.level],
-    ['kinds', 'Різнобічний', '6 різних програм', 6, h => h.programs], ['plan', 'До кінця', 'Завершений план', 1, h => h.plans],
-  ].map(([id, name, sub, target, value]) => ({ id, name, sub, target, value }));
+  // ---------- medals ----------
+  // every medal grows: each target reached is the next metal. value(h) comes from the history numbers
+  const METALS = ['Бронза', 'Срібло', 'Золото', 'Платина', 'Діамант'];
+  const mins = (k) => (h) => Math.floor((h.by[k] || 0) / 60);
+  const MEDALS = [
+    ['streak', 'Серія', 'flame', 'Дні поспіль', [3, 7, 14, 30, 60], h => h.best], ['count', 'Тренування', 'check', 'Усі тренування', [1, 10, 25, 50, 100], h => h.count],
+    ['minutes', 'Час у русі', 'today', 'Хвилини руху', [100, 500, 1000, 2500], h => h.minutes], ['tried', 'Дослідник', 'search', 'Різні вправи', [25, 60, 120, 200], h => h.tried],
+    ['tasks', 'Завдання тижня', 'grid', 'Виконані завдання', [3, 10, 25, 50], h => h.tasks], ['weeks', 'Ціль тижня', 'bars', 'Тижні з виконаною ціллю', [1, 4, 12, 26], h => h.weeks],
+    ['early', 'Рання пташка', 'sun', 'Тренування до 9 ранку', [5, 20, 50, 100], h => h.early], ['kinds', 'Різнобічний', 'shuffle', 'Різні програми', [3, 6, 10, 16], h => h.programs],
+    ['level', 'Навантаження', 'up', 'Найвищий рівень', [3, 4, 5], h => h.level], ['plans', 'До кінця', 'medal', 'Завершені плани', [1, 2, 4], h => h.plans],
+    ['neck', 'Вільна шия', 'neck', 'Хвилини на шию', [15, 60, 180], mins('neck')], ['back', 'Міцна спина', 'stand', 'Хвилини на спину', [20, 90, 240], mins('back')],
+    ['abs', 'Сталевий прес', 'abs', 'Хвилини на прес', [30, 120, 300], mins('abs')], ['arms', 'Сильні руки', 'arm', 'Хвилини на руки', [20, 90, 240], mins('arms')],
+    ['legs', 'Міцні ноги', 'leg', 'Хвилини на ноги', [20, 90, 240], mins('legs')], ['stretch', 'Гнучкість', 'bend', 'Хвилини розтяжки', [30, 120, 300], mins('stretch')], ['breath', 'Спокій', 'wind', 'Хвилини дихання', [15, 60, 180], mins('breath')],
+  ].map(([id, name, icon, unit, tiers, value]) => ({ id, name, icon, unit, tiers, value }));
+  const tierOf = (m, h) => m.tiers.filter(t => m.value(h) >= t).length;
 
-  Object.assign(window.PhysF, { AREAS, PROGRAMS, FOCUS, PLANS, ACHIEVEMENTS, programById: (id) => byId[id], build, buildPlan, swapFor, canHide, PREP, useDb: (f) => { DB = f; } });
+  // ---------- tasks of the week ----------
+  // three small tasks a week: one for the part of the body that gets the least, one for variety, one habit.
+  // value(list) counts over this week's workouts; go = the program that helps to do it
+  const T = (id, name, target, unit, value, go) => ({ id, name, target, unit, value, go });
+  const areaTask = (k, n, name) => T('t-' + k, name, n, 'хв', l => Math.floor(l.reduce((a, h) => a + ((h.by && +h.by[k]) || 0), 0) / 60), k === 'breath' ? 'calm' : k + '1');
+  const sum = (key) => (l) => l.reduce((a, h) => a + (+h[key] || 0), 0);
+  const isEarly = (h) => !!h.at && h.at > 1e6 && (() => { const x = new Date(h.at).getHours(); return x >= 4 && x < 9; })();
+  const TASKS = [
+    areaTask('neck', 4, 'Чотири хвилини для шиї'), areaTask('back', 6, 'Шість хвилин для спини'), areaTask('abs', 8, 'Вісім хвилин на прес'), areaTask('arms', 6, 'Шість хвилин на руки'),
+    areaTask('legs', 6, 'Шість хвилин на ноги'), areaTask('stretch', 6, 'Шість хвилин розтяжки'), areaTask('breath', 4, 'Чотири хвилини дихання'),
+    T('t-new', 'Спробуй вісім вправ уперше', 8, 'вправ', sum('first')), T('t-green', 'Зроби десять зелених вправ', 10, 'вправ', sum('green')), T('t-kinds', 'Пройди дві різні програми', 2, 'програми', l => new Set(l.map(h => h.prog).filter(Boolean)).size),
+    T('t-early', 'Двічі потренуйся до 9 ранку', 2, 'рази', l => l.filter(isEarly).length), T('t-long', 'Одне тренування від 15 хвилин', 1, 'раз', l => l.filter(h => +h.minutes >= 15).length), T('t-days', 'Потренуйся у чотири різні дні', 4, 'дні', l => new Set(l.map(h => h.date)).size),
+  ];
+  const taskById = (id) => TASKS.find(t => t.id === id);
+  // by = seconds per area over the last month, untried = exercises never done, greens = how many are marked green
+  function pickTasks(by, untried, greens) {
+    const areas = shuffle(['neck', 'back', 'abs', 'arms', 'legs', 'stretch', 'breath']).sort((a, b) => (by[a] || 0) - (by[b] || 0)).slice(0, 3);
+    const variety = ['t-kinds', ...(untried >= 30 ? ['t-new'] : []), ...(greens >= 5 ? ['t-green'] : [])];
+    return ['t-' + shuffle(areas)[0], shuffle(variety)[0], shuffle(['t-early', 't-long', 't-days'])[0]];
+  }
+
+  Object.assign(window.PhysF, { AREAS, PROGRAMS, FOCUS, PLANS, MEDALS, METALS, tierOf, taskById, pickTasks, isEarly, programById: (id) => byId[id], build, buildPlan, swapFor, canHide, PREP, useDb: (f) => { DB = f; } });
 })();

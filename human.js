@@ -80,7 +80,8 @@
   }
 
   const HEAD = new Set(['neckPress', 'neckSide', 'neckHand', 'neckTurnPress', 'neckDiagHand']); // palms lie on the head
-  const FIST = new Set(['punches', 'uppercut', 'hook', 'curl', 'kickback', 'airPress', 'reverseFly', 'pronePull', 'standRow', 'latPull', 'hingeRow']);
+  const FIST = new Set(['punches', 'uppercut', 'hook', 'curl', 'kickback', 'airPress', 'reverseFly', 'pronePull', 'standRow', 'latPull', 'hingeRow',
+    'chinPress', 'punchUp', 'speedBag', 'palmPull', 'overTriceps', 'hingeWide', 'frontKick']);
   // joints (from figure.js) -> list of {R, from, to, k, axis}: rotate about rest point `from`, put it at `to`, stretch k along axis
   function pose(m, o, ex) {
     const J = m.rest.J, B = {}, up = norm(sub(o.sc, o.hip));

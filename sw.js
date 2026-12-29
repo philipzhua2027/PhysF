@@ -1,5 +1,5 @@
 // PhysF service worker: cache everything for offline use.
-const CACHE = 'physf-v8';
+const CACHE = 'physf-v9';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'programs.js', 'pictures.js', 'figure.js', 'human.js', 'human.bin',
   'thumbs.webp', 'covers.webp', 'onest-cyr.woff2', 'onest-lat.woff2', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];

@@ -1,26 +1,31 @@
 // PhysF — app logic: storage, navigation, screens, workout runner, voice, sounds, statistics.
 // What to train is decided in programs.js; how a movement looks is in exercises.js, figure.js and human.js.
 (function () {
-  const { EXERCISES, LEVELS, LOOKS, AREAS, PROGRAMS, FOCUS, PLANS, ACHIEVEMENTS, THUMBS, COVERS, createFigure } = window.PhysF;
+  const { EXERCISES, LEVELS, LOOKS, AREAS, PROGRAMS, FOCUS, PLANS, MEDALS, METALS, tierOf, taskById, pickTasks, isEarly, THUMBS, COVERS, createFigure } = window.PhysF;
   const byId = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
   const $ = (s) => document.querySelector(s);
 
   // ---------- release ----------
   // on every release change VERSION and NEWS here, the same in version.json, and CACHE in sw.js
-  const VERSION = '2.0';
-  const NEWS = ['Новий вигляд і п\u2019ять розділів', '28 програм: за частинами тіла і під ситуацію', 'Плани на 14, 21 і 28 днів', '20 нових вправ на шию та спину, каталог усіх 149', 'Своє тренування, статистика і досягнення'];
+  const VERSION = '2.1';
+  const NEWS = ['Пріоритет для кожної вправи: зелений, жовтий або червоний', '69 нових вправ, тепер їх 218', 'Завдання тижня на головному екрані', 'Медалі ростуть від бронзи до діаманта', 'Улюблені вправи стали зеленими'];
   const APP_FILES = ['./', 'index.html', 'style.css', 'app.js', 'exercises.js', 'programs.js', 'pictures.js', 'figure.js', 'human.js', 'human.bin', 'thumbs.webp', 'covers.webp', 'onest-cyr.woff2', 'onest-lat.woff2', 'manifest.webmanifest'];
 
   // ---------- storage ----------
   // the key and the shape of history are the same as in 1.x, so nobody loses their days
   const KEY = 'physf.v1';
   const DEF = { history: [], settings: { voice: true, sound: true, vibe: true, skin: 'coach', noSupine: true, goal: 5, minutes: 15, look: 'light', remind: '07:30' }, lastFeel: null,
-    recent: [], fav: [], hidden: [], custom: [], plans: {}, plan: null, plansDone: 0 };
+    recent: [], hidden: [], custom: [], plans: {}, plan: null, plansDone: 0,
+    prio: {}, times: {}, week: null, tasksDone: 0 }; // prio: 1 green, -1 red, yellow is not stored; times: how often each exercise was done
   const clone = (x) => JSON.parse(JSON.stringify(x));
   let db;
-  const adopt = (raw) => { const d = Object.assign(clone(DEF), raw); d.settings = Object.assign(clone(DEF.settings), raw && raw.settings); for (const k of ['history', 'recent', 'fav', 'hidden', 'custom']) if (!Array.isArray(d[k])) d[k] = [];
+  const adopt = (raw) => { const d = Object.assign(clone(DEF), raw); d.settings = Object.assign(clone(DEF.settings), raw && raw.settings); for (const k of ['history', 'recent', 'hidden', 'custom']) if (!Array.isArray(d[k])) d[k] = [];
     if (!d.plans || typeof d.plans !== 'object') d.plans = {}; if (!LOOKS[d.settings.skin]) d.settings.skin = 'coach';
-    d.fav = d.fav.filter(id => byId[id]); d.hidden = d.hidden.filter(id => byId[id]); d.history = d.history.filter(h => h && /^\d{4}-\d\d-\d\d$/.test(h.date));
+    const pr = {}; if (Array.isArray(d.fav)) d.fav.forEach(id => { if (byId[id]) pr[id] = 1; }); delete d.fav; // hearts of 2.0 became green
+    for (const id in (d.prio && typeof d.prio === 'object' ? d.prio : {})) if (byId[id] && (d.prio[id] === 1 || d.prio[id] === -1)) pr[id] = d.prio[id]; d.prio = pr;
+    const tm = {}; if (raw && raw.times && typeof raw.times === 'object') { for (const id in raw.times) if (byId[id] && +raw.times[id] > 0) tm[id] = +raw.times[id]; } else d.recent.forEach(id => { if (byId[id]) tm[id] = 1; }); d.times = tm; // before 2.1 only the last session is known
+    d.tasksDone = +d.tasksDone || 0; if (!d.week || !Array.isArray(d.week.ids) || !Array.isArray(d.week.got) || !d.week.ids.every(taskById)) d.week = null;
+    d.hidden = d.hidden.filter(id => byId[id]); d.history = d.history.filter(h => h && /^\d{4}-\d\d-\d\d$/.test(h.date));
     d.custom = d.custom.filter(c => c && Array.isArray(c.ids)).map((c, i) => ({ id: 'my' + (parseInt(String(c.id).slice(2), 10) || i + 1), name: String(c.name || 'Моє тренування').slice(0, 40), ids: c.ids.filter(x => byId[x]), work: +c.work || 30, rest: +c.rest || 15, warm: !!c.warm, cool: !!c.cool })).filter(c => c.ids.length);
     if (!PLANS.some(p => p.id === d.plan)) d.plan = null; return d; };
   try { db = adopt(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { db = clone(DEF); }
@@ -46,13 +51,25 @@
   }
   function bestStreak() { let best = 0, run = 0, prev = null; for (const k of [...doneDays()].sort()) { const [y, m, d] = k.split('-').map(Number); run = prev && dayKey(addDays(prev, 1)) === k ? run + 1 : 1; prev = new Date(y, m - 1, d); best = Math.max(best, run); } return best; }
   const weekCount = () => { const m = monday(new Date()), days = doneDays(); let n = 0; for (let i = 0; i < 7; i++) if (days.has(dayKey(addDays(m, i)))) n++; return n; };
-  const totals = () => ({ count: db.history.length, minutes: db.history.reduce((a, h) => a + (+h.minutes || 0), 0), best: bestStreak(), level: Math.max(0, ...db.history.map(h => +h.level || 0)), programs: new Set(db.history.map(h => h.prog).filter(Boolean)).size, plans: db.plansDone || 0 });
+  function goalWeeks() { const w = {}; for (const k of doneDays()) { const [y, m, d] = k.split('-').map(Number), x = dayKey(monday(new Date(y, m - 1, d))); w[x] = (w[x] || 0) + 1; } return Object.values(w).filter(n => n >= db.settings.goal).length; }
+  const byArea = (list) => { const o = {}; list.forEach(h => { for (const k in h.by || {}) if (AREAS[k]) o[k] = (o[k] || 0) + (+h.by[k] || 0); }); return o; };
+  const totals = () => ({ count: db.history.length, minutes: db.history.reduce((a, h) => a + (+h.minutes || 0), 0), best: bestStreak(), level: Math.max(0, ...db.history.map(h => +h.level || 0)), programs: new Set(db.history.map(h => h.prog).filter(Boolean)).size, plans: db.plansDone || 0,
+    by: byArea(db.history), tried: Object.keys(db.times).length, tasks: db.tasksDone, weeks: goalWeeks(), early: db.history.filter(isEarly).length });
+  const prioOf = (id) => db.prio[id] || 0, greens = () => Object.values(db.prio).filter(v => v === 1).length;
+  // this week's three tasks; new ones are chosen on Monday
+  function week() {
+    const k = dayKey(monday(new Date()));
+    if (!db.week || db.week.k !== k) { const since = dayKey(addDays(new Date(), -29)); db.week = { k, ids: pickTasks(byArea(db.history.filter(h => h.date >= since)), EXERCISES.length - Object.keys(db.times).length, greens()), got: [] }; save(); }
+    const list = db.history.filter(h => h.date >= k); return db.week.ids.map(taskById).map(t => { const v = Math.min(t.target, t.value(list)); return { t, v, done: db.week.got.includes(t.id) || v >= t.target }; });
+  }
 
   // icons: one set of simple strokes
   const D = {
     play: 'M7 5l12 7-12 7z', next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5', pencil: 'M4 20l1-5L16 4l4 4L9 19z', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12l5 5 9-10',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', body: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 9h14M12 9v6M12 15l-3 6M12 15l3 6', bars: 'M5 20v-7M12 20V5M19 20v-11', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-5 4-6 8-6s7 1 8 6', today: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-    heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3.500-2 6.500-9 11.500z', hide: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16', shuffle: 'M4 7h4l8 10h4M4 17h4l8-10h4M18 5l2 2-2 2M18 15l2 2-2 2', swap: 'M4 8h14l-3-3M20 16H6l3 3', medal: 'M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 14l-2 7 5-3 5 3-2-7', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', stand: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 9v6M8 21l4-6 4 6M7 12l5-3 5 3', wind: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3', flame: 'M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-4 2-5 3-8 1 2 2 3 2 3s1-4 1-8z', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+    heart: 'M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3.500-2 6.500-9 11.500z', hide: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16', shuffle: 'M4 7h4l8 10h4M4 17h4l8-10h4M18 5l2 2-2 2M18 15l2 2-2 2', swap: 'M4 8h14l-3-3M20 16H6l3 3', medal: 'M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9 14l-2 7 5-3 5 3-2-7', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', stand: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 9v6M8 21l4-6 4 6M7 12l5-3 5 3', wind: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3', flame: 'M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-4 2-5 3-8 1 2 2 3 2 3s1-4 1-8z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19', neck: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 11v3c0 2-5 2-6 6M14 11v3c0 2 5 2 6 6', abs: 'M7 4h10v16H7zM12 4v16M7 9.500h10M7 15h10',
+    arm: 'M5 20c-1-6 0-11 3-16l4 1-1 4c5-1 8 2 8 6s-3 5-7 5z', leg: 'M9 3l1 8-2 9h8v-3l-4-1 2-6-1-7', bend: 'M4 20c0-9 4-14 12-14M16 6l4-1M16 6l1 4M4 20h8',
+    trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   };
   const ic = (n, c) => `<svg class="ic ${c || ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${D[n]}"/></svg>`;
   const at = (S, i) => `background-size:${S.cols * 100}% ${S.rows * 100}%;background-position:${(i % S.cols) / (S.cols - 1) * 100}% ${Math.floor(i / S.cols) / (S.rows - 1) * 100}%`;
@@ -155,7 +172,7 @@
     <div class="card news" id="news" hidden><h2 id="newsTitle"></h2><ul id="newsList"></ul><button class="btn go" id="newsBtn"></button></div>
     <div class="card goal" id="hGoal"></div>
     <div class="block"><h2>На сьогодні</h2><div class="hs" id="hHero"><div class="hero" id="hMain"><button class="open" data-act="prog morning" aria-label="Ранкова зарядка: деталі"></button><div class="txt" id="hMorning"></div><div class="live"><svg id="figHome" class="fig"></svg></div><button class="pill" data-act="quick">${ic('play', 'fill')}Почати</button></div></div></div>
-    <div id="hRest"></div><button class="btn line block" id="installBtn" hidden>Встановити на телефон</button>`;
+    <div class="block card" id="hTasks"></div><div id="hRest"></div><button class="btn line block" id="installBtn" hidden>Встановити на телефон</button>`;
   figHome = createFigure($('#figHome')); figHome.setSkin(db.settings.skin); figHome.play(byId[DEMO[0]]);
   const planCard = (p, on) => { const n = planAt(p.id), t = planToday(p), pr = program(t.prog); return `<div class="hero" style="background:${p.color}"><button class="open" data-act="plan ${p.id}" aria-label="План ${p.name}: деталі"></button><div class="txt"><span>${on ? `День ${Math.min(n + 1, p.days)} з ${p.days}` : 'План на ' + nDays(p.days)}</span><b>${p.name}</b><span>${on ? (doneToday(p.id) ? 'Сьогодні вже зроблено' : pr.name + ', ' + t.mins + ' хв') : p.days > 14 ? 'Навантаження росте поступово' : 'Коротко і щодня'}</span></div>${cover(p.cover)}${on ? `<div class="bar"><i style="width:${n / p.days * 100}%"></i></div>` : ''}<button class="pill" data-act="${on ? 'planday ' + p.id : 'plan ' + p.id}">${on ? ic('play', 'fill') + (doneToday(p.id) ? 'Наступний день' : 'Почати') : 'Дивитись план'}</button></div>`; };
   const situ = (p) => `<button class="sq" data-act="prog ${p.id}"><span class="t2"><b>${p.name}</b><span class="s">${p.mins} хв</span></span>${cover(p.cover)}</button>`;
@@ -166,6 +183,7 @@
     const n = streak(), m = morning(), active = planOf(db.plan);
     $('#hStreak').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${D.flame}"/></svg>${nDays(n)}`; $('#hStreak').setAttribute('aria-label', 'Серія: ' + nDays(n) + ' поспіль');
     $('#hGoal').innerHTML = goalHtml();
+    const tasks = week(); $('#hTasks').innerHTML = `<div class="head"><h2>Завдання тижня</h2><span class="sub">${tasks.filter(x => x.done).length} з ${tasks.length}</span></div>${tasks.map(x => taskRow(x)).join('')}`;
     $('#hMorning').innerHTML = `<span>${doneDays().has(dayKey()) ? 'Вже зроблено' : 'Усе тіло'}</span><b>Ранкова зарядка</b><span>${m.mins} хв<br>${LV_WORD[m.lv]}</span>`;
     while ($('#hMain').nextSibling) $('#hMain').nextSibling.remove(); // the live figure stays, the plan cards are drawn again
     $('#hMain').insertAdjacentHTML('afterend', (active ? [active, ...PLANS.filter(p => p !== active)] : PLANS).map(p => planCard(p, p === active)).join(''));
@@ -207,7 +225,7 @@
     const p = cur.p, secs = { warm: 'Розминка', main: p.breathOnly ? 'Дихання' : p.id === 'morning' || p.custom ? 'Основна частина' : 'Акцент: ' + p.sub.toLowerCase(), cool: 'Розтяжка і дихання' };
     if (p.area) secs.main = 'Акцент: ' + (AREAS[p.area] || '').toLowerCase();
     const min = (ph) => Math.round(cur.plan.filter(s => s.phase === ph).reduce((a, s) => a + s.dur, 0) / 60), total = Math.round(cur.plan.reduce((a, s) => a + s.dur, 0) / 60), L = LEVELS[cur.lv - 1];
-    const rows = (ph) => { const l = cur.plan.map((s, i) => [s, i]).filter(([s]) => s.type === 'work' && s.phase === ph); return l.length ? `<div class="sec"><b>${secs[ph]}</b><span>${nEx(l.length)}, ${Math.max(1, min(ph))} хв</span></div>${l.map(([s, i]) => `<div class="item small"><button class="item small g" data-act="ex ${s.ex.id}">${tile(s.ex.id)}<span class="g"><b>${s.ex.name}</b><span>${s.dur} с${s.ex.side ? ', по черзі на кожен бік' : ''}</span></span></button>${p.custom ? '' : `<button class="swap" data-act="swap ${i}" aria-label="Замінити вправу ${esc(s.ex.name)}">${ic('swap')}</button>`}</div>`).join('')}` : ''; };
+    const rows = (ph) => { const l = cur.plan.map((s, i) => [s, i]).filter(([s]) => s.type === 'work' && s.phase === ph); return l.length ? `<div class="sec"><b>${secs[ph]}</b><span>${nEx(l.length)}, ${Math.max(1, min(ph))} хв</span></div>${l.map(([s, i]) => `<div class="item small"><button class="item small g" data-act="ex ${s.ex.id}">${tile(s.ex.id)}<span class="g"><b>${s.ex.name}</b><span>${s.dur} с${s.ex.side ? ', по черзі на кожен бік' : ''}</span></span>${dotP(s.ex.id)}</button>${p.custom ? '' : `<button class="swap" data-act="swap ${i}" aria-label="Замінити вправу ${esc(s.ex.name)}">${ic('swap')}</button>`}</div>`).join('')}` : ''; };
     $('#detail').innerHTML = `<div class="cover"><button class="round over-l" data-back aria-label="Назад">${ic('back')}</button>${p.custom ? `<button class="round over-r" data-act="build ${p.id}" aria-label="Редагувати">${ic('pencil')}</button>` : ''}${cover(p.cover)}</div>
       <div class="lead"><h1>${esc(p.name)}</h1><p>${p.about}</p></div>
       ${p.id === 'morning' && !cur.planId ? `<div class="block"><h2>Як почуваєшся?</h2><div class="seg">${[['hard', 'Важко'], ['ok', 'Нормально'], ['good', 'Бадьоро']].map(([k, n]) => `<button class="${mood === k ? 'on' : ''}" data-act="mood ${k}" aria-pressed="${mood === k}">${n}</button>`).join('')}</div></div>` : ''}
@@ -232,23 +250,29 @@
   };
 
   // ---------- exercise catalogue ----------
-  let lib = { q: '', a: 'all' };
-  const LIBF = [['all', 'Усі'], ['fav', 'Обрані'], ...Object.entries(AREAS), ['hidden', 'Приховані']];
+  // priority: green comes most often, yellow as usual, red seldom
+  const PRIO = { 1: ['g', 'Частіше', 'Зелена. Випадає найчастіше, інколи й два дні поспіль.'], 0: ['y', 'Звичайно', 'Жовта. Випадає як завжди, нарівні з іншими.'], '-1': ['r', 'Рідше', 'Червона. Теж трапляється, але рідко.'] };
+  const dotP = (id) => prioOf(id) ? `<i class="dot ${PRIO[prioOf(id)][0]}" role="img" aria-label="Пріоритет: ${PRIO[prioOf(id)][1].toLowerCase()}"></i>` : '';
+  const tri = (id) => `<span class="tri" role="group" aria-label="Пріоритет: ${esc(byId[id].name)}">${[-1, 0, 1].map(v => `<button class="${PRIO[v][0]} ${prioOf(id) === v ? 'on' : ''}" data-act="prio ${id} ${v}" aria-pressed="${prioOf(id) === v}" aria-label="${PRIO[v][1]}"><i></i></button>`).join('')}</span>`;
+  const setPrio = (id, v) => { if (v) db.prio[id] = v; else delete db.prio[id]; save(); };
+  let lib = { q: '', a: 'all', set: false };
+  const LIBF = [['all', 'Усі'], ['new', 'Нові'], ['p1', 'Зелені', 'g'], ['p0', 'Жовті', 'y'], ['p-1', 'Червоні', 'r'], ...Object.entries(AREAS), ['hidden', 'Приховані']];
   const norm = (t) => t.toLowerCase().replace(/[\u2019'ʼ`]/g, '');
   const MUSC = { abs: 'прес', side: 'боки', back: 'спина', legs: 'ноги', chest: 'груди', shoulders: 'плечі', arms: 'руки', cardio: 'пульс', hands: 'опора на долоні' };
   function libList() {
     let q = norm(lib.q.trim()); if (q.length > 4) q = q.slice(0, -1); // «спину» finds «спина»
-    const fit = (e) => (lib.a === 'all' ? true : lib.a === 'fav' ? db.fav.includes(e.id) : lib.a === 'hidden' ? db.hidden.includes(e.id) : e.area === lib.a) && (!q || norm(e.name + ' ' + e.cue + ' ' + AREAS[e.area] + (e.area === 'neck' ? ' шиї шию' : '')).includes(q));
+    const fit = (e) => (lib.a === 'all' ? true : lib.a === 'new' ? e.fresh : lib.a[0] === 'p' ? prioOf(e.id) === +lib.a.slice(1) : lib.a === 'hidden' ? db.hidden.includes(e.id) : e.area === lib.a) && (!q || norm(e.name + ' ' + e.cue + ' ' + AREAS[e.area] + (e.area === 'neck' ? ' шиї шию' : '')).includes(q));
     const l = EXERCISES.filter(fit); if (q) l.sort((a, b) => norm(b.name).includes(q) - norm(a.name).includes(q));
     const progs = q ? [...PROGRAMS, ...FOCUS.flatMap(f => f.items), ...db.custom.map(custom)].filter(p => norm(p.name + ' ' + p.sub).includes(q)).slice(0, 5) : [];
     return (progs.length ? `<div class="block"><h2>Програми</h2>${progs.map(p => item('prog ' + p.id, p.thumb || p.cover, esc(p.name), p.mins + ' хв')).join('')}</div>` : '') +
-      `<div class="sec"><b>${nEx(l.length)}</b></div>` + (l.length ? l.map(e => `<button class="item small" data-act="ex ${e.id}">${tile(e.id)}<span class="g"><b>${e.name}</b><span>${AREAS[e.area]}${e.mat ? ', на підлозі' : ''}${db.hidden.includes(e.id) ? ', прихована' : ''}</span></span>${db.fav.includes(e.id) ? ic('heart', 'fill hot') : ''}${ic('next', 'chev')}</button>`).join('')
-        : `<p class="sub">${lib.a === 'fav' ? 'Познач вправу сердечком, і вона частіше траплятиметься в тренуваннях.' : lib.a === 'hidden' ? 'Тут будуть вправи, які ти попросив не показувати.' : 'Нічого не знайшлося. Спробуй інше слово.'}</p>`);
+      `<div class="sec"><b>${nEx(l.length)}</b></div>` + (l.length ? l.map(e => { const sub = `<span class="g"><b>${e.name}</b><span>${AREAS[e.area]}${e.mat ? ', на підлозі' : ''}${db.hidden.includes(e.id) ? ', прихована' : ''}</span></span>`;
+        return lib.set ? `<div class="item small"><button class="item small g" data-act="ex ${e.id}">${tile(e.id)}${sub}</button>${tri(e.id)}</div>` : `<button class="item small" data-act="ex ${e.id}">${tile(e.id)}${sub}${dotP(e.id)}${ic('next', 'chev')}</button>`; }).join('')
+        : `<p class="sub">${lib.a === 'p1' ? 'Постав вправі зелений пріоритет, і вона траплятиметься найчастіше.' : lib.a === 'p-1' ? 'Тут будуть вправи, які ти хочеш бачити рідше.' : lib.a === 'hidden' ? 'Тут будуть вправи, які ти попросив не показувати.' : 'Нічого не знайшлося. Спробуй інше слово.'}</p>`);
   }
   SCREENS.library = () => {
     const el = $('#library');
-    el.innerHTML = `<h1 style="padding:6px 0">Вправи</h1><label class="search">${ic('search')}<input id="libQ" type="search" placeholder="Назва, м\u2019яз або програма" autocomplete="off" aria-label="Пошук"></label>
-      <div class="hs chips" style="margin-top:12px">${LIBF.map(([k, n]) => `<button class="chip ${k === lib.a ? 'on' : ''}" data-act="lib ${k}" aria-pressed="${k === lib.a}">${n}</button>`).join('')}</div><div id="libList">${libList()}</div>`;
+    el.innerHTML = `<div class="head"><h1>Вправи</h1><button class="chip ${lib.set ? 'on' : ''}" data-act="libset" aria-pressed="${lib.set}">${lib.set ? 'Готово' : '<span class="dots"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i></span>Пріоритети'}</button></div>${lib.set ? '<p class="sub">Зелені трапляються найчастіше, жовті як завжди, червоні рідко.</p>' : ''}<label class="search">${ic('search')}<input id="libQ" type="search" placeholder="Назва, м\u2019яз або програма" autocomplete="off" aria-label="Пошук"></label>
+      <div class="hs chips" style="margin-top:12px">${LIBF.map(([k, n, c]) => `<button class="chip ${k === lib.a ? 'on' : ''}" data-act="lib ${k}" aria-pressed="${k === lib.a}">${c ? `<i class="dot ${c}"></i>` : ''}${n}</button>`).join('')}</div><div id="libList">${libList()}</div>`;
     $('#libQ').value = lib.q; $('#libQ').addEventListener('input', (e) => { lib.q = e.target.value; $('#libList').innerHTML = libList(); });
     const on = el.querySelector('.chip.on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 60;
   };
@@ -258,17 +282,24 @@
   figEx.onCaption = (c) => { const b = $('#exBadge'); b.textContent = c; b.hidden = !c; };
   $('#exTurn').addEventListener('click', () => figEx.turn());
   SCREENS.exercise = (id) => {
-    const e = byId[id], fav = db.fav.includes(id), hid = db.hidden.includes(id), caps = [...new Set(e.frames.map(f => f.c).filter(Boolean))], alt = byId[e.alt];
+    const e = byId[id], p = prioOf(id), n = db.times[id] || 0, hid = db.hidden.includes(id), caps = [...new Set(e.frames.map(f => f.c).filter(Boolean))], alt = byId[e.alt];
     if (exId !== id) { exId = id; figEx.play(e); }
-    const tags = [AREAS[e.area], e.mat ? 'На підлозі' : 'Стоячи', ...(e.wall ? ['Потрібна стіна'] : []), ...(e.side ? ['На кожен бік'] : []), `Рівні ${e.min}-${e.max}`];
+    const tags = [AREAS[e.area], e.mat ? 'На підлозі' : 'Стоячи', ...(e.wall ? ['Потрібна стіна'] : []), ...(e.side ? ['На кожен бік'] : []), e.min === e.max ? `Рівень ${e.min}` : `Рівні ${e.min}-${e.max}`];
     $('#exBody').innerHTML = `<div class="lead"><h1>${e.name}</h1><div class="tags">${tags.map(t => `<span>${t}</span>`).join('')}</div></div>
       <p style="margin-top:16px;font-size:17px">${e.cue}</p>
       ${e.muscles.length ? `<p class="sub" style="margin-top:8px">Працюють: ${e.muscles.map(m => MUSC[m]).join(', ')}</p>` : ''}
+      ${hid ? '' : `<div class="card prio" id="prioBox"><div class="head"><h2>Пріоритет</h2><span class="sub">${n ? `зроблено ${n} ${plural(n, 'раз', 'рази', 'разів')}` : 'ще не пробував'}</span></div><input type="range" id="prio" min="-1" max="1" step="1" aria-label="Пріоритет вправи"><div class="names">${[-1, 0, 1].map(v => `<button data-act="prio ${id} ${v}">${PRIO[v][1]}</button>`).join('')}</div><p id="prioText"></p><p class="sub" id="prioNote"></p></div>`}
       <div class="block"><h2>Рух крок за кроком</h2><ol class="steps">${caps.map((c, i) => `<li><i>${i + 1}</i>${c}</li>`).join('')}</ol></div>
       ${alt ? `<div class="block"><h2>Легша заміна</h2>${item('ex ' + alt.id, alt.id, alt.name, AREAS[alt.area])}</div>` : ''}
-      <div class="block grid2"><button class="btn ${fav ? 'dark' : 'soft'}" data-act="fav ${id}" aria-pressed="${fav}">${ic('heart', fav ? 'fill' : '')}${fav ? 'В обраних' : 'В обрані'}</button><button class="btn ${hid ? 'dark' : 'soft'}" data-act="hide ${id}" aria-pressed="${hid}">${hid ? 'Повернути' : 'Не показувати'}</button></div>
-      <p class="sub" style="margin-top:10px">Обрані вправи трапляються частіше, приховані не потрапляють у тренування.</p>`;
+      <button class="btn ${hid ? 'dark' : 'soft'} block" data-act="hide ${id}" aria-pressed="${hid}">${hid ? 'Повернути в тренування' : 'Не показувати зовсім'}</button>`;
+    const sl = $('#prio'); if (sl) sl.addEventListener('input', () => { setPrio(id, +sl.value); paintPrio(id); }); paintPrio(id);
   };
+  function paintPrio(id) {
+    const box = $('#prioBox'); if (!box) return; const e = byId[id], v = prioOf(id), lv = morning().lv;
+    box.dataset.p = PRIO[v][0]; $('#prio').value = v; $('#prio').setAttribute('aria-valuetext', PRIO[v][1]); $('#prioText').textContent = PRIO[v][2];
+    box.querySelectorAll('.names button').forEach(b => b.classList.toggle('on', +b.dataset.act.split(' ')[2] === v));
+    $('#prioNote').textContent = e.supine && db.settings.noSupine ? 'Зараз не випадає: у Профілі ввімкнено «Без вправ лежачи на спині».' : e.min > lv ? `Складна вправа: з\u2019являється з рівня «${LV_WORD[e.min].toLowerCase()}».` : e.max < lv ? `Легка вправа: на рівні «${LV_WORD[lv].toLowerCase()}» її замінюють складніші.` : '';
+  }
 
   // ---------- own workout ----------
   let draft = null, bArea = 'all';
@@ -354,21 +385,25 @@
   function finish() {
     stop(); const whole = cur.plan.filter(s => s.type === 'work').reduce((a, s) => a + s.dur, 0);
     if (workSec < 20 || idx < steps().length && workSec < 60) { cur = null; nav = [{ id: 'home' }]; show(); toast('Тренування не записано: було замало роботи'); return; }
-    const had = new Set(ACHIEVEMENTS.filter(a => a.value(totals()) >= a.target).map(a => a.id)), mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
-    lastEntry = { date: dayKey(), level: cur.lv, minutes: mins, feel: null, at: Date.now(), prog: cur.p.id, name: cur.p.name, by, n: didEx.size };
+    const t0 = totals(), had = Object.fromEntries(MEDALS.map(m => [m.id, tierOf(m, t0)])), mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
+    lastEntry = { date: dayKey(), level: cur.lv, minutes: mins, feel: null, at: Date.now(), prog: cur.p.id, name: cur.p.name, by, n: didEx.size, first: [...didEx].filter(id => !db.times[id]).length, green: [...didEx].filter(id => prioOf(id) === 1).length };
+    didEx.forEach(id => { db.times[id] = (db.times[id] || 0) + 1; });
     db.history.push(lastEntry); db.recent = [...didEx].filter(id => !byId[id].breath);
     let planLine = ''; const pl = cur.planId && planOf(cur.planId);
     if (pl) {
       if (workSec >= whole * 0.5) { const s = db.plans[pl.id] = db.plans[pl.id] || { done: 0 }; s.done = Math.min(pl.days, s.done + 1); s.last = dayKey(); planLine = s.done >= pl.days ? `План «${pl.name}» завершено` : `План «${pl.name}»: день ${s.done} з ${pl.days}`; if (s.done >= pl.days) { db.plansDone = (db.plansDone || 0) + 1; db.plan = null; } }
       else planLine = 'День плану не зараховано: зроблено менше половини';
     }
-    save(); const fresh = ACHIEVEMENTS.filter(a => !had.has(a.id) && a.value(totals()) >= a.target), n = streak(), wk = weekCount();
+    const tasks = week(), won = tasks.filter(x => x.done && !db.week.got.includes(x.t.id)); db.week.got.push(...won.map(x => x.t.id)); db.tasksDone += won.length;
+    save(); const t1 = totals(), fresh = MEDALS.filter(m => tierOf(m, t1) > had[m.id]), n = streak(), wk = weekCount();
     const max = Math.max(...Object.values(by), 1);
     $('#finish').innerHTML = `<h1 style="margin-top:20px">Готово</h1><p class="sub" style="margin-top:6px">${esc(cur.p.name)}</p>
       <div class="big"><div class="num a"><b>${mins}</b><span>${plural(mins, 'хвилина', 'хвилини', 'хвилин')}</span></div><div class="num d"><b>${didEx.size}</b><span>${plural(didEx.size, 'вправа', 'вправи', 'вправ')}</span></div><div class="num"><b>${n}</b><span>${plural(n, 'день', 'дні', 'днів')} поспіль</span></div><div class="num"><b>${wk}/${db.settings.goal}</b><span>${wk >= db.settings.goal ? 'ціль тижня виконано' : 'ціль на тиждень'}</span></div></div>
       ${planLine ? `<div class="card" style="margin-top:12px;font-weight:600">${planLine}</div>` : ''}
-      ${fresh.length ? `<div class="block"><h2>Нове досягнення</h2><div class="ach">${fresh.map(a => achCard(a)).join('')}</div></div>` : ''}
+      ${fresh.length ? `<div class="block"><h2>${fresh.length > 1 ? 'Нові медалі' : 'Нова медаль'}</h2><div class="ach">${fresh.map(m => medalCard(m, t1)).join('')}</div></div>` : ''}
+      <div class="block card"><h2>Завдання тижня</h2>${tasks.map(x => taskRow(x, won.includes(x))).join('')}</div>
       <div class="block"><h2>Що працювало</h2>${shares(by, max)}</div>
+      <details class="block card rate"><summary>Які вправи давати частіше?${ic('down')}</summary><p class="sub">Зелена трапляється найчастіше, червона рідко.</p>${[...didEx].filter(id => !byId[id].breath).map(id => `<div class="item small">${tile(id)}<span class="g"><b>${byId[id].name}</b></span>${tri(id)}</div>`).join('')}</details>
       <div class="block"><h2>Як було?</h2><p class="sub">Від цього залежить рівень наступної зарядки.</p><div class="seg">${[['easy', 'Легко'], ['ok', 'Саме те'], ['hard', 'Важко']].map(([k, t]) => `<button data-act="feel ${k}">${t}</button>`).join('')}</div></div>
       <div class="foot"><button class="btn dark" data-act="done">На головну</button></div>`;
     nav = [{ id: 'home' }, { id: 'finish' }]; show(); chime(); setTimeout(chime, 350); vibe([100, 60, 200]);
@@ -379,7 +414,11 @@
 
   // ---------- progress ----------
   let calOff = 0, range = 'week';
-  const achCard = (a) => { const v = Math.min(a.target, a.value(totals())), got = v >= a.target; return `<div class="${got ? 'got' : ''}"><span class="m">${ic(got ? 'check' : 'medal')}</span><b>${a.name}</b><span>${a.sub}</span>${got ? '' : `<div class="pb"><i style="width:${v / a.target * 100}%"></i></div><span>${v} з ${a.target}</span>`}</div>`; };
+  function medalCard(m, t) {
+    const v = m.value(t), k = tierOf(m, t), next = m.tiers[k];
+    return `<div class="${k ? 'got' : ''}"><span class="medal m${k}">${ic(m.icon)}</span><b>${m.name}</b><span>${m.unit}</span>${next ? `<div class="pb"><i style="width:${Math.min(100, v / next * 100)}%"></i></div>` : ''}<span class="tier">${k ? `<em>${METALS[k - 1]}</em>` : '<em></em>'}${next ? `${v} з ${next}` : v}</span></div>`;
+  }
+  const taskRow = ({ t, v, done }, isNew) => `<button class="task ${done ? 'done' : ''}" ${t.go && !done ? `data-act="prog ${t.go}"` : 'disabled'}><span class="tick">${ic('check')}</span><span class="g"><b>${t.name}</b>${done ? `<span>${isNew ? 'Щойно виконано' : 'Виконано'}</span>` : `<span class="pb"><i style="width:${v / t.target * 100}%"></i></span><span>${v} з ${t.target} ${t.unit}</span>`}</span>${t.go && !done ? ic('next', 'chev') : ''}</button>`;
   function calHtml() {
     const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + calOff); const days = doneDays(), t = dayKey(), pad = (base.getDay() + 6) % 7, n = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
     let h = `<div class="head"><button class="round" data-act="cal -1" aria-label="Попередній місяць">${ic('back')}</button><h2>${MONTHS[base.getMonth()]} ${base.getFullYear()}</h2><button class="round" data-act="cal 1" aria-label="Наступний місяць" ${calOff >= 0 ? 'disabled style="opacity:.35"' : ''}>${ic('next')}</button></div><div class="cal">${WD.map(w => `<span>${w}</span>`).join('')}${'<span></span>'.repeat(pad)}`;
@@ -396,13 +435,14 @@
   SCREENS.progress = () => {
     const t = totals(), n = streak(), since = dayKey(addDays(new Date(), -29)), o = {}; let detailed = 0;
     db.history.filter(h => h.date >= since && h.by).forEach(h => { detailed++; for (const k in h.by) if (AREAS[k]) o[k] = (o[k] || 0) + (+h.by[k] || 0); });
-    const got = ACHIEVEMENTS.filter(a => a.value(t) >= a.target), rest = ACHIEVEMENTS.filter(a => !got.includes(a)).sort((a, b) => b.value(t) / b.target - a.value(t) / a.target);
+    const got = MEDALS.reduce((a, m) => a + tierOf(m, t), 0), all = MEDALS.reduce((a, m) => a + m.tiers.length, 0);
+    const near = (m) => { const k = tierOf(m, t); return m.tiers[k] ? m.value(t) / m.tiers[k] : -1; }, order = [...MEDALS].sort((a, b) => (tierOf(b, t) > 0) - (tierOf(a, t) > 0) || near(b) - near(a));
     const low = detailed >= 3 && FOCUS.filter(f => f.id !== 'stretch').map(f => [f, o[f.id] || 0]).sort((a, b) => a[1] - b[1])[0][0];
     $('#progress').innerHTML = `<h1 style="padding:6px 0">Прогрес</h1><div class="big" style="margin-top:10px"><div class="num a"><b>${n}</b><span>${plural(n, 'день', 'дні', 'днів')} поспіль</span></div><div class="num d"><b>${t.best}</b><span>найдовша серія</span></div><div class="num"><b>${t.count}</b><span>${plural(t.count, 'тренування', 'тренування', 'тренувань')}</span></div><div class="num"><b>${t.minutes}</b><span>${plural(t.minutes, 'хвилина', 'хвилини', 'хвилин')} загалом</span></div></div>
       <div class="block card"><h2>Хвилини руху</h2><div class="seg" style="background:var(--bg)"><button class="${range === 'week' ? 'on' : ''}" data-act="range week">Цей тиждень</button><button class="${range === 'long' ? 'on' : ''}" data-act="range long">8 тижнів</button></div>${chartHtml()}</div>
       <div class="block card" id="calBox">${calHtml()}</div>
-      <div class="block card"><h2>Що працювало за 30 днів</h2><div style="margin-top:10px">${detailed ? shares(o, Math.max(...Object.values(o), 1)) : '<p class="sub">Розподіл за частинами тіла з\u2019явиться після першого тренування у версії 2.0.</p>'}</div>${low ? `<p class="sub" style="margin:12px 0 0">Найменше часу дістається: ${low.name.toLowerCase()}.</p>${item('prog ' + low.items[0].id, low.items[0].thumb, low.items[0].name, low.items[0].mins + ' хв')}` : ''}</div>
-      <div class="block"><div class="head"><h2>Досягнення</h2><span class="sub">${got.length} з ${ACHIEVEMENTS.length}</span></div><div class="ach">${[...got, ...rest].map(achCard).join('')}</div></div>`;
+      <div class="block card"><h2>Що працювало за 30 днів</h2><div style="margin-top:10px">${detailed ? shares(o, Math.max(...Object.values(o), 1)) : '<p class="sub">Розподіл за частинами тіла з\u2019явиться після першого тренування у версії 2.0 або новішій.</p>'}</div>${low ? `<p class="sub" style="margin:12px 0 0">Найменше часу дістається: ${low.name.toLowerCase()}.</p>${item('prog ' + low.items[0].id, low.items[0].thumb, low.items[0].name, low.items[0].mins + ' хв')}` : ''}</div>
+      <div class="block"><div class="head"><h2>Медалі</h2><span class="sub">${got} з ${all}</span></div><div class="ach">${order.map(m => medalCard(m, t)).join('')}</div></div>`;
   };
 
   // ---------- profile and settings ----------
@@ -410,7 +450,7 @@
     const S = db.settings, sw = (k, n, s) => `<label class="row"><span>${n}${s ? `<span class="sub">${s}</span>` : ''}</span><input type="checkbox" data-s="${k}" ${S[k] ? 'checked' : ''}><u></u></label>`, link = (act, n, s) => `<button class="row" data-act="${act}"><span>${n}${s ? `<span class="sub">${s}</span>` : ''}</span>${ic('next', 'chev')}</button>`;
     $('#profile').innerHTML = `<h1 style="padding:6px 0">Профіль</h1>
       <div class="block"><h2>Одяг персонажа</h2><div class="looks">${Object.entries(LOOKS).map(([id, L]) => `<button class="look ${S.skin === id ? 'on' : ''}" data-act="skin ${id}" aria-pressed="${S.skin === id}"><i style="background:${L.shirt}"></i>${L.name}</button>`).join('')}</div></div>
-      <div class="block"><h2>Тренування</h2><div class="rows">${link('goal', 'Ціль на тиждень', nTr(S.goal))}${sw('noSupine', 'Без вправ лежачи на спині', 'Щоб не тиснути на куприк')}${link('hiddenlist', 'Приховані вправи', db.hidden.length ? nEx(db.hidden.length) : 'Немає')}</div></div>
+      <div class="block"><h2>Тренування</h2><div class="rows">${link('goal', 'Ціль на тиждень', nTr(S.goal))}${sw('noSupine', 'Без вправ лежачи на спині', 'Щоб не тиснути на куприк')}${link('priolist', 'Пріоритети вправ', `${greens() ? 'Зелених: ' + greens() : 'Зелених ще немає'}${Object.keys(db.prio).length > greens() ? ', червоних: ' + (Object.keys(db.prio).length - greens()) : ''}`)}${link('hiddenlist', 'Приховані вправи', db.hidden.length ? nEx(db.hidden.length) : 'Немає')}</div></div>
       <div class="block"><h2>Нагадування</h2><div class="rows"><label class="row"><span>Щодня о<span class="sub">Подія з\u2019явиться в Google Календарі</span></span><input type="time" id="remind" value="${esc(S.remind)}"></label>${link('remind', 'Додати в календар')}</div></div>
       <div class="block"><h2>Звук</h2><div class="rows">${sw('voice', 'Голосові підказки')}${sw('sound', 'Звуки таймера')}${sw('vibe', 'Вібрація')}${link('testvoice', 'Перевірити голос')}</div></div>
       <div class="block"><h2>Вигляд</h2><div class="seg">${[['light', 'Світлий'], ['dark', 'Темний'], ['auto', 'Як у телефоні']].map(([k, n]) => `<button class="${S.look === k ? 'on' : ''}" data-act="look ${k}" aria-pressed="${S.look === k}">${n}</button>`).join('')}</div></div>
@@ -436,7 +476,7 @@
   // ---------- what the buttons do ----------
   const startPlanDay = (id) => { const p = planOf(id), t = planToday(p); if (prepare(t.prog, { mins: t.mins, lv: t.lv, planId: id })) open('detail', t.prog); };
   const ACT = {
-    tab, search: () => { lib = { q: '', a: 'all' }; tab('library'); $('#libQ').focus(); },
+    tab, search: () => { lib = { q: '', a: 'all', set: false }; tab('library'); $('#libQ').focus(); },
     prog: (id) => { if (prepare(id)) open('detail', id); }, plan: (id) => open('plan', id), ex: (id) => open('exercise', id),
     quick: () => { prepare('morning'); start(); }, start,
     area: (id) => { area = id; show(true); const c = $('.screen.active .chip.on[data-act^=area]'); if (c) c.parentNode.scrollLeft = c.offsetLeft - 60; }, filter: (k) => { filter = k; tab('programs'); }, pfilter: (k) => { filter = k; show(true); },
@@ -448,9 +488,9 @@
     planreset: (id) => { if (db.plan === id && planAt(id) < planOf(id).days) { db.plan = null; save(); show(true); toast('План зупинено, пройдені дні збережено'); } else sheet(`<h2>Почати план спочатку?</h2><p>Лічильник днів обнулиться. Історія тренувань залишиться.</p><button class="btn go" data-act="planzero ${id}">Почати спочатку</button><button class="btn line" data-close>Скасувати</button>`); },
     planzero: (id) => { delete db.plans[id]; db.plan = id; save(); hideSheet(); show(); },
     lib: (k) => { lib.a = k; show(true); },
-    fav: (id) => { db.fav = db.fav.includes(id) ? db.fav.filter(x => x !== id) : [...db.fav, id]; db.hidden = db.hidden.filter(x => x !== id); save(); show(true); },
-    hide: (id) => { if (db.hidden.includes(id)) db.hidden = db.hidden.filter(x => x !== id); else if (window.PhysF.canHide(id)) { db.hidden.push(id); db.fav = db.fav.filter(x => x !== id); } else { toast('Цю не сховати: схожих вправ залишиться замало'); return; } save(); show(true); },
-    hiddenlist: () => { lib = { q: '', a: 'hidden' }; tab('library'); },
+    prio: (id, v) => { setPrio(id, +v); if (current() === 'exercise') paintPrio(id); else if (current() === 'library' && lib.a[0] === 'p') $('#libList').innerHTML = libList(); else document.querySelectorAll('.screen.active .tri').forEach(x => { const b = x.querySelector(`[data-act^="prio ${id} "]`); if (b) x.outerHTML = tri(id); }); },
+    hide: (id) => { if (db.hidden.includes(id)) db.hidden = db.hidden.filter(x => x !== id); else if (window.PhysF.canHide(id)) db.hidden.push(id); else { toast('Цю не сховати: схожих вправ залишиться замало'); return; } save(); show(true); },
+    hiddenlist: () => { lib = { q: '', a: 'hidden', set: false }; tab('library'); }, priolist: () => { lib = { q: '', a: 'all', set: true }; tab('library'); }, libset: () => { lib.set = !lib.set; show(true); },
     build: (id) => { const c = db.custom.find(x => x.id === id); draft = c ? clone(c) : { id: null, name: '', ids: [], work: 30, rest: 15, warm: true, cool: true }; bArea = 'all'; open('builder'); },
     pick: (id) => { draft.ids = draft.ids.includes(id) ? draft.ids.filter(x => x !== id) : [...draft.ids, id]; const el = $('#builder'), h = el.scrollHeight, y = el.scrollTop; drawBuilder(); el.scrollTop = y + (el.scrollHeight - h); },
     bset: (k, v) => { draft[k] = +v; show(true); }, barea: (k) => { bArea = k; show(true); },
@@ -469,8 +509,8 @@
     remind: () => { const [h, m] = db.settings.remind.split(':').map(Number), now = new Date(), s = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (h * 60 + m <= now.getHours() * 60 + now.getMinutes() ? 1 : 0), h, m), e = new Date(+s + 15 * 60000), f = (d) => dayKey(d).replace(/-/g, '') + 'T' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + '00';
       const a = document.createElement('a'); a.href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Зарядка') + '&dates=' + f(s) + '/' + f(e) + '&recur=RRULE:FREQ=DAILY'; a.target = '_blank'; a.rel = 'noopener'; a.click(); },
     export: exportData, import: () => $('#importFile').click(), importyes: () => { db = incoming; save(); hideSheet(); applyLook(); skin(db.settings.skin); show(); toast('Копію відновлено'); },
-    reset: () => sheet(`<h2>Скинути історію?</h2><p>Зникнуть ${nTr(db.history.length)}, серія і плани. Повернути можна лише з копії.</p><button class="btn line" data-act="resetyes">Так, скинути</button><button class="btn go" data-close>Залишити</button>`),
-    resetyes: () => { db.history = []; db.lastFeel = null; db.recent = []; db.plans = {}; db.plan = null; db.plansDone = 0; save(); hideSheet(); show(true); toast('Історію скинуто'); },
+    reset: () => sheet(`<h2>Скинути історію?</h2><p>Зникнуть ${nTr(db.history.length)}, серія, медалі й плани. Пріоритети вправ залишаться. Повернути можна лише з копії.</p><button class="btn line" data-act="resetyes">Так, скинути</button><button class="btn go" data-close>Залишити</button>`),
+    resetyes: () => { db.history = []; db.lastFeel = null; db.recent = []; db.plans = {}; db.plan = null; db.plansDone = 0; db.times = {}; db.week = null; db.tasksDone = 0; save(); hideSheet(); show(true); toast('Історію скинуто'); },
     checkupd: async () => { const b = $('#checkUpd'); b.textContent = 'Перевіряю…'; let t; try { if (await checkUpdate()) { tab('home'); return; } t = 'У тебе найновіша версія'; } catch (e) { t = 'Не вдалося перевірити. Є інтернет?'; } b.textContent = t; },
   };
   document.addEventListener('click', (e) => {

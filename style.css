@@ -183,3 +183,27 @@ h2 { font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em
 #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; pointer-events: none; }
 .row input[type=time] { flex: none; min-width: 132px; }
 @media (max-height: 700px) { .badge { top: 8px !important; padding: 5px 12px; font-size: 13px; } #figWork { top: 14px; } }
+
+/* priority: green, yellow, red */
+:root { --pg: #2F9E57; --py: #E3A60B; --pr: #D1332B; }
+.dot { width: 12px; height: 12px; border-radius: 6px; flex: none; display: inline-block; } .dot.g { background: var(--pg); } .dot.y { background: var(--py); } .dot.r { background: var(--pr); } .dots { display: flex; gap: 3px; }
+.prio { margin-top: 20px; } .prio p { margin-top: 10px; } .prio .sub:empty { display: none; }
+.prio input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 6px 0 0; background: none; touch-action: pan-y; }
+.prio input::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--pr) 0 33.3%, var(--py) 33.3% 66.6%, var(--pg) 66.6%); }
+.prio input::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--pr) 0 33.3%, var(--py) 33.3% 66.6%, var(--pg) 66.6%); }
+.prio input::-webkit-slider-thumb { -webkit-appearance: none; width: 38px; height: 38px; margin-top: -12px; border-radius: 19px; border: 9px solid var(--now); background: #fff; box-shadow: 0 0 0 3px var(--card); }
+.prio input::-moz-range-thumb { box-sizing: border-box; width: 38px; height: 38px; border-radius: 19px; border: 9px solid var(--now); background: #fff; box-shadow: 0 0 0 3px var(--card); }
+.prio[data-p=g] { --now: var(--pg); } .prio[data-p=y] { --now: var(--py); } .prio[data-p=r] { --now: var(--pr); }
+.prio .names { display: flex; } .prio .names button { flex: 1; min-height: 44px; font-size: 15px; color: var(--soft); text-align: center; } .prio .names button:first-child { text-align: left; } .prio .names button:last-child { text-align: right; } .prio .names button.on { color: var(--ink); font-weight: 700; }
+.tri { display: flex; flex: none; background: var(--tile); border-radius: 22px; } .tri button { width: 40px; height: 44px; display: grid; place-items: center; } .tri i { width: 14px; height: 14px; border-radius: 50%; opacity: .5; } .tri .on i { width: 28px; height: 28px; opacity: 1; box-shadow: 0 0 0 3px var(--card); }
+.tri .g i { background: var(--pg); } .tri .y i { background: var(--py); } .tri .r i { background: var(--pr); }
+.rate summary { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 17px; min-height: 28px; list-style: none; cursor: pointer; } .rate summary::-webkit-details-marker { display: none; } .rate[open] summary .ic { transform: rotate(180deg); }
+
+/* tasks of the week, medals */
+.task { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 0; color: var(--ink); } .task .g { flex: 1; } .task b { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; } .task .g > span { display: block; font-size: 14px; color: var(--soft); margin-top: 3px; }
+.pb { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .task .g > .pb { margin: 7px 0 5px; } .pb i { display: block; height: 100%; border-radius: 3px; background: var(--hot); }
+.task.done .tick { background: var(--pg); color: #fff; box-shadow: none; }
+.medal { --a: var(--tile); --b: var(--line); width: 58px; height: 58px; border-radius: 29px; display: grid; place-items: center; margin-bottom: 10px; color: var(--soft); background: var(--a); box-shadow: inset 0 0 0 4px var(--b); }
+.ach .medal { color: var(--soft); } .ach .got .medal { color: #fff; }
+.medal.m1 { --a: #A5633A; --b: #7E4726; } .medal.m2 { --a: #7F8995; --b: #5F6873; } .medal.m3 { --a: #B98A12; --b: #8E6806; } .medal.m4 { --a: #3E7C8A; --b: #275B67; } .medal.m5 { --a: #5A4FB0; --b: #40378A; }
+.ach .tier { display: flex; justify-content: space-between; margin-top: 6px; } .ach .tier em { font-style: normal; font-weight: 700; color: var(--ink); }
